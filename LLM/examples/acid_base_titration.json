@@ -1,0 +1,173 @@
+{
+  "topic": "Acid-Base Titration",
+  "keywords": [
+    "acid",
+    "base",
+    "titration",
+    "ph",
+    "chemistry",
+    "neutralization",
+    "equivalence",
+    "buffer",
+    "molarity",
+    "indicator",
+    "phenolphthalein",
+    "methyl orange"
+  ],
+  "brief": {
+    "topic": "Acid-Base Titration",
+    "summary": "Titrating a strong or weak monoprotic acid/base with a strong titrant produces a characteristic pH curve with an equivalence point determined by Ca*Va = Cb*Veq, buffer regions for weak systems, and indicator color transitions.",
+    "core_theory": "Exact charge-balance equilibrium with Kw = 1.0e-14 governs pH continuously across all dilutions. Strong acid + strong base (HCl + NaOH) has a neutral equivalence point at pH 7.00. Weak acid + strong base (CH3COOH, pKa = 4.76 + NaOH) exhibits a buffer region centered at pH = pKa at half-equivalence and a basic equivalence point (pH ~ 8.72). Weak base + strong acid (NH3, pKb = 4.75 + HCl) buffers around pH = 9.25 and has an acidic equivalence point (pH ~ 5.28).",
+    "equations": [
+      {
+        "name": "pH Definition",
+        "latex": "\\mathrm{pH} = -\\log_{10}[\\mathrm{H}^+]",
+        "symbols": [
+          {
+            "symbol": "\\mathrm{pH}",
+            "meaning": "acidity scale",
+            "si_unit": "dimensionless"
+          },
+          {
+            "symbol": "[\\mathrm{H}^+]",
+            "meaning": "hydronium molarity",
+            "si_unit": "mol/L"
+          }
+        ]
+      },
+      {
+        "name": "Equivalence Volume",
+        "latex": "C_a V_a = C_b V_{\\mathrm{eq}}",
+        "symbols": [
+          {
+            "symbol": "C_a",
+            "meaning": "analyte concentration",
+            "si_unit": "mol/L"
+          },
+          {
+            "symbol": "V_a",
+            "meaning": "initial analyte volume (25.0 mL)",
+            "si_unit": "mL"
+          },
+          {
+            "symbol": "C_b",
+            "meaning": "titrant concentration",
+            "si_unit": "mol/L"
+          },
+          {
+            "symbol": "V_{\\mathrm{eq}}",
+            "meaning": "equivalence volume of titrant",
+            "si_unit": "mL"
+          }
+        ]
+      },
+      {
+        "name": "Weak Acid Charge Balance",
+        "latex": "[\\mathrm{H}^+] + C_{b,\\mathrm{eff}} = \\frac{K_w}{[\\mathrm{H}^+]} + C_{a,\\mathrm{eff}} \\frac{K_a}{[\\mathrm{H}^+] + K_a}",
+        "symbols": [
+          {
+            "symbol": "K_w",
+            "meaning": "water auto-ionization constant (1.0e-14 at 25 C)",
+            "si_unit": "mol^2/L^2"
+          },
+          {
+            "symbol": "K_a",
+            "meaning": "acid dissociation constant",
+            "si_unit": "mol/L"
+          }
+        ]
+      }
+    ],
+    "parameters": [
+      {
+        "name": "Titrant Volume Added",
+        "symbol": "Vb",
+        "default": 0.0,
+        "min": 0.0,
+        "max": 50.0,
+        "step": 0.1,
+        "unit": "mL"
+      },
+      {
+        "name": "Analyte Concentration",
+        "symbol": "Ca",
+        "default": 0.1,
+        "min": 0.05,
+        "max": 0.2,
+        "step": 0.01,
+        "unit": "M"
+      },
+      {
+        "name": "Titrant Concentration",
+        "symbol": "Cb",
+        "default": 0.1,
+        "min": 0.05,
+        "max": 0.2,
+        "step": 0.01,
+        "unit": "M"
+      }
+    ],
+    "derived_quantities": [
+      {
+        "name": "Current pH",
+        "symbol": "pH",
+        "unit": "pH",
+        "formula_description": "exact charge-balance bisection solver on [0, 14]"
+      },
+      {
+        "name": "Equivalence Volume",
+        "symbol": "V_{eq}",
+        "unit": "mL",
+        "formula_description": "(Ca * Va) / Cb"
+      },
+      {
+        "name": "Equivalence pH",
+        "symbol": "pH_{eq}",
+        "unit": "pH",
+        "formula_description": "computed pH at Vb = Veq"
+      }
+    ],
+    "assumptions": [
+      "25 C standard conditions (Kw = 1.0e-14)",
+      "Monoprotic analyte and strong monoprotic titrant",
+      "Ideal volume additivity and unit activity coefficients"
+    ],
+    "limits_of_validity": [
+      "Polyprotic acids (e.g., H2SO4, H3PO4) exhibit multiple equivalence points",
+      "Very high ionic strength alters activity coefficients slightly"
+    ],
+    "common_misconceptions": [
+      "Equivalence point pH is NOT always 7 — weak acid + strong base is basic (>7) and weak base + strong acid is acidic (<7)",
+      "Any indicator does not work for every titration; its transition band must overlap the steep vertical region around Veq"
+    ],
+    "numerical_method": {
+      "method": "Exact Charge-Balance Bisection Solver",
+      "dt": 0.016,
+      "stability_notes": "60 iterations of bisection on pH in [0, 14] solves the exact charge-balance equation to machine precision without piecewise discontinuities."
+    },
+    "visualization": {
+      "main_animation": "2D HTML5 canvas showing burette dripping titrant into an Erlenmeyer flask with liquid ripples and smooth indicator color transition.",
+      "graphs": [
+        {
+          "title": "Titration Curve (pH vs Titrant Volume)",
+          "x_label": "Titrant Added (mL)",
+          "y_label": "pH",
+          "description": "Live pH curve with shaded indicator transition band, Veq and 1/2 Veq markers, and moving state dot."
+        }
+      ],
+      "parameter_range_notes": "0.05 to 0.20 M with Va = 25 mL keeps Veq cleanly inside 0–50 mL."
+    },
+    "recommended_libraries": []
+  },
+  "output": {
+    "title": "Acid-Base Titration Simulation",
+    "explanation": "Titrate strong or weak acids and bases with an animated burette and flask, test four real indicators, and watch the live charge-balance pH curve with equivalence and buffer markers.",
+    "equations": [
+      "\\mathrm{pH} = -\\log_{10}[\\mathrm{H}^+]",
+      "C_a V_a = C_b V_{\\mathrm{eq}}",
+      "[\\mathrm{H}^+] + C_{b,\\mathrm{eff}} = \\frac{K_w}{[\\mathrm{H}^+]} + C_{a,\\mathrm{eff}} \\frac{K_a}{[\\mathrm{H}^+] + K_a}"
+    ],
+    "libraries": [],
+    "html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>Acid-Base Titration — Interactive 2D Lab</title>\n  <style>\n    :root {\n      --bg: #0b1120;\n      --panel: #111827;\n      --border: #1f2937;\n      --text: #f8fafc;\n      --muted: #94a3b8;\n      --accent: #38bdf8;\n      --emerald: #22c55e;\n      --amber: #f59e0b;\n      --pink: #ec4899;\n    }\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n    body {\n      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;\n      background: var(--bg);\n      color: var(--text);\n      height: 100vh;\n      display: flex;\n      flex-direction: column;\n      overflow: hidden;\n    }\n    header {\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      padding: 10px 18px;\n      background: var(--panel);\n      border-bottom: 1px solid var(--border);\n      gap: 12px;\n      flex-wrap: wrap;\n    }\n    .title-group h1 { font-size: 16px; font-weight: 700; }\n    .title-group p { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 2px; }\n    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }\n    button {\n      background: #1e293b;\n      color: var(--text);\n      border: 1px solid #334155;\n      padding: 6px 12px;\n      border-radius: 6px;\n      font-size: 12px;\n      font-weight: 600;\n      cursor: pointer;\n    }\n    button:hover { border-color: var(--accent); color: var(--accent); }\n    button.primary { background: var(--accent); color: #020617; border-color: var(--accent); }\n    button.primary:hover { background: #7dd3fc; color: #020617; }\n    button.active { background: var(--emerald); color: #020617; border-color: var(--emerald); }\n\n    .workspace {\n      flex: 1;\n      display: grid;\n      grid-template-columns: 1fr 340px;\n      min-height: 0;\n    }\n    .stage-col {\n      display: grid;\n      grid-template-columns: 0.9fr 1.1fr;\n      min-height: 0;\n      border-right: 1px solid var(--border);\n    }\n    .lab-wrap {\n      position: relative;\n      min-height: 260px;\n      border-right: 1px solid var(--border);\n      background: #0b1120;\n    }\n    .plot-wrap {\n      position: relative;\n      min-height: 260px;\n      background: #0f172a;\n      padding: 10px 14px;\n      display: flex;\n      flex-direction: column;\n    }\n    .plot-title { font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }\n    .plot-canvas-box { flex: 1; position: relative; min-height: 0; }\n    canvas { width: 100%; height: 100%; display: block; }\n\n    .sidebar {\n      background: var(--panel);\n      padding: 14px 16px;\n      overflow-y: auto;\n      display: flex;\n      flex-direction: column;\n      gap: 12px;\n    }\n    .telemetry-grid {\n      display: grid;\n      grid-template-columns: 1fr 1fr;\n      gap: 8px;\n    }\n    .stat-card {\n      background: #0b1120;\n      border: 1px solid var(--border);\n      border-radius: 8px;\n      padding: 8px 10px;\n    }\n    .stat-label { font-size: 11px; color: var(--muted); }\n    .stat-val {\n      font-size: 14px;\n      font-weight: 700;\n      font-family: ui-monospace, monospace;\n      margin-top: 2px;\n      color: var(--accent);\n    }\n    .stat-val.regime { font-size: 12px; color: var(--emerald); font-family: system-ui, sans-serif; }\n\n    .control-group { display: flex; flex-direction: column; gap: 5px; }\n    .control-row { display: flex; justify-content: space-between; font-size: 12px; }\n    .control-row span:last-child { font-family: ui-monospace, monospace; color: var(--accent); font-weight: 600; }\n    select {\n      background: #0b1120;\n      color: var(--text);\n      border: 1px solid #334155;\n      border-radius: 6px;\n      padding: 7px 8px;\n      font-size: 12.5px;\n    }\n    input[type=\"range\"] { width: 100%; accent-color: var(--accent); cursor: pointer; }\n    .tip-box {\n      background: rgba(56, 189, 248, 0.08);\n      border: 1px solid rgba(56, 189, 248, 0.25);\n      border-radius: 8px;\n      padding: 9px 10px;\n      font-size: 12px;\n      line-height: 1.45;\n      color: #cbd5e1;\n    }\n    .tip-box strong { color: var(--accent); }\n\n    @media (max-width: 900px) {\n      body { overflow: auto; height: auto; }\n      .workspace { grid-template-columns: 1fr; }\n      .stage-col { grid-template-columns: 1fr; border-right: none; border-bottom: 1px solid var(--border); }\n      .lab-wrap { border-right: none; border-bottom: 1px solid var(--border); height: 320px; }\n      .plot-wrap { height: 260px; }\n    }\n  </style>\n</head>\n<body>\n  <header>\n    <div class=\"title-group\">\n      <h1>Acid-Base Titration Lab (Exact Charge-Balance Solver)</h1>\n      <p>C<sub>a</sub>V<sub>a</sub> = C<sub>b</sub>V<sub>eq</sub> &nbsp;|&nbsp; K<sub>w</sub> = 1.0&times;10<sup>&minus;14</sup> (25&deg;C)</p>\n    </div>\n    <div class=\"header-actions\">\n      <button id=\"dropBtn\">+0.1 mL Drop</button>\n      <button id=\"mlBtn\">+1.0 mL</button>\n      <button id=\"autoBtn\" class=\"primary\">Auto-Titrate</button>\n      <button id=\"resetBtn\">Reset</button>\n    </div>\n  </header>\n\n  <div class=\"workspace\">\n    <div class=\"stage-col\">\n      <div class=\"lab-wrap\">\n        <canvas id=\"labCanvas\"></canvas>\n      </div>\n      <div class=\"plot-wrap\">\n        <div class=\"plot-title\">Live Titration Curve: pH vs. Titrant Volume (mL)</div>\n        <div class=\"plot-canvas-box\">\n          <canvas id=\"plotCanvas\"></canvas>\n        </div>\n      </div>\n    </div>\n\n    <aside class=\"sidebar\">\n      <div class=\"telemetry-grid\">\n        <div class=\"stat-card\">\n          <div class=\"stat-label\">Current pH</div>\n          <div class=\"stat-val\" id=\"valPh\">2.88</div>\n        </div>\n        <div class=\"stat-card\">\n          <div class=\"stat-label\">Equivalence V<sub>eq</sub></div>\n          <div class=\"stat-val\" id=\"valVeq\">25.0 mL</div>\n        </div>\n        <div class=\"stat-card\">\n          <div class=\"stat-label\">Equivalence pH</div>\n          <div class=\"stat-val\" id=\"valPhEq\">8.72</div>\n        </div>\n        <div class=\"stat-card\">\n          <div class=\"stat-label\">Regime</div>\n          <div class=\"stat-val regime\" id=\"valRegime\">Initial</div>\n        </div>\n      </div>\n\n      <div class=\"control-group\">\n        <div class=\"control-row\"><span>Titration System</span><span id=\"lblKa\">pK<sub>a</sub> = 4.76</span></div>\n        <select id=\"sysSelect\">\n          <option value=\"weak_acid_strong_base\" selected>Weak Acid (CH₃COOH) + Strong Base (NaOH)</option>\n          <option value=\"strong_acid_strong_base\">Strong Acid (HCl) + Strong Base (NaOH)</option>\n          <option value=\"weak_base_strong_acid\">Weak Base (NH₃) + Strong Acid (HCl)</option>\n        </select>\n      </div>\n\n      <div class=\"control-group\">\n        <div class=\"control-row\"><span>Indicator</span><span id=\"lblIndRange\">pH 8.2 – 10.0</span></div>\n        <select id=\"indSelect\">\n          <option value=\"phenolphthalein\" selected>Phenolphthalein (8.2 – 10.0)</option>\n          <option value=\"methyl_orange\">Methyl Orange (3.1 – 4.4)</option>\n          <option value=\"bromothymol_blue\">Bromothymol Blue (6.0 – 7.6)</option>\n          <option value=\"universal\">Universal Indicator (0 – 14)</option>\n        </select>\n      </div>\n\n      <div class=\"control-group\">\n        <div class=\"control-row\"><span>Titrant Added (V<sub>b</sub>)</span><span id=\"lblVb\">0.0 mL</span></div>\n        <input id=\"slVb\" type=\"range\" min=\"0\" max=\"50\" step=\"0.1\" value=\"0\" />\n      </div>\n\n      <div class=\"control-group\">\n        <div class=\"control-row\"><span>Analyte Conc. (C<sub>a</sub>)</span><span id=\"lblCa\">0.10 M</span></div>\n        <input id=\"slCa\" type=\"range\" min=\"0.05\" max=\"0.20\" step=\"0.01\" value=\"0.10\" />\n      </div>\n\n      <div class=\"control-group\">\n        <div class=\"control-row\"><span>Titrant Conc. (C<sub>b</sub>)</span><span id=\"lblCb\">0.10 M</span></div>\n        <input id=\"slCb\" type=\"range\" min=\"0.05\" max=\"0.20\" step=\"0.01\" value=\"0.10\" />\n      </div>\n\n      <div class=\"tip-box\" id=\"tipBox\">\n        <strong>Observe:</strong> The shaded horizontal band shows the indicator's transition range. An indicator is accurate only when its band overlaps the steep vertical jump at V<sub>eq</sub>.\n      </div>\n    </aside>\n  </div>\n\n  <script>\n    const KW = 1.0e-14;\n    const KA_ACETIC = Math.pow(10, -4.76);\n    const KB_AMMONIA = Math.pow(10, -4.75);\n    const VA = 25.0; // mL analyte\n    const MAX_VB = 50.0;\n\n    const INDICATORS = {\n      phenolphthalein: { label: \"pH 8.2 – 10.0\", low: 8.2, high: 10.0, bandColor: \"rgba(236, 72, 153, 0.16)\" },\n      methyl_orange:   { label: \"pH 3.1 – 4.4\",  low: 3.1, high: 4.4,  bandColor: \"rgba(249, 115, 22, 0.16)\" },\n      bromothymol_blue:{ label: \"pH 6.0 – 7.6\",  low: 6.0, high: 7.6,  bandColor: \"rgba(34, 197, 94, 0.16)\" },\n      universal:       { label: \"pH 0.0 – 14.0\", low: 0.0, high: 14.0, bandColor: \"rgba(56, 189, 248, 0.07)\" }\n    };\n\n    const state = {\n      system: \"weak_acid_strong_base\",\n      indicator: \"phenolphthalein\",\n      ca: 0.10,\n      cb: 0.10,\n      vb: 0.0,\n      autoTitrate: false,\n      drops: [],\n      ripple: 0\n    };\n\n    // Exact charge-balance pH solver via bisection on pH in [0, 14]\n    function computePh(vb) {\n      const vt = VA + vb;\n      const caEff = (state.ca * VA) / vt;\n      const cbEff = (state.cb * vb) / vt;\n\n      // Net charge f(pH) = sum(cations) - sum(anions); strictly decreasing with pH\n      const f = (ph) => {\n        const h = Math.pow(10, -ph);\n        const oh = KW / h;\n        if (state.system === \"strong_acid_strong_base\") {\n          return (h + cbEff) - (oh + caEff);\n        } else if (state.system === \"weak_acid_strong_base\") {\n          const aMinus = caEff * (KA_ACETIC / (h + KA_ACETIC));\n          return (h + cbEff) - (oh + aMinus);\n        } else {\n          // Weak base (analyte, caEff) + Strong acid (titrant, cbEff)\n          const kaConj = KW / KB_AMMONIA;\n          const bhPlus = caEff * (h / (h + kaConj));\n          return (h + bhPlus) - (oh + cbEff);\n        }\n      };\n\n      let lo = 0.0, hi = 14.0;\n      for (let i = 0; i < 60; i++) {\n        const mid = 0.5 * (lo + hi);\n        if (f(mid) > 0) lo = mid;\n        else hi = mid;\n      }\n      return 0.5 * (lo + hi);\n    }\n\n    function lerp(a, b, t) { return a + (b - a) * Math.max(0, Math.min(1, t)); }\n    function lerpRGB(c1, c2, t) {\n      const k = Math.max(0, Math.min(1, t));\n      return `rgba(${Math.round(lerp(c1[0], c2[0], k))}, ${Math.round(lerp(c1[1], c2[1], k))}, ${Math.round(lerp(c1[2], c2[2], k))}, ${lerp(c1[3], c2[3], k).toFixed(2)})`;\n    }\n\n    function indicatorColor(ph) {\n      if (state.indicator === \"phenolphthalein\") {\n        const t = (ph - 8.2) / (10.0 - 8.2);\n        return lerpRGB([203, 213, 225, 0.28], [236, 72, 153, 0.78], t);\n      } else if (state.indicator === \"methyl_orange\") {\n        const t = (ph - 3.1) / (4.4 - 3.1);\n        return lerpRGB([239, 68, 68, 0.72], [250, 204, 21, 0.72], t);\n      } else if (state.indicator === \"bromothymol_blue\") {\n        if (ph < 6.8) {\n          return lerpRGB([250, 204, 21, 0.72], [34, 197, 94, 0.72], (ph - 6.0) / 0.8);\n        }\n        return lerpRGB([34, 197, 94, 0.72], [37, 99, 235, 0.76], (ph - 6.8) / 0.8);\n      } else {\n        // Universal indicator stops\n        const stops = [\n          [1, [239, 68, 68, 0.75]],\n          [4, [249, 115, 22, 0.75]],\n          [6, [250, 204, 21, 0.75]],\n          [7, [34, 197, 94, 0.75]],\n          [9, [56, 189, 248, 0.75]],\n          [11, [99, 102, 241, 0.78]],\n          [13, [147, 51, 234, 0.80]]\n        ];\n        if (ph <= stops[0][0]) return lerpRGB(stops[0][1], stops[0][1], 0);\n        for (let i = 0; i < stops.length - 1; i++) {\n          if (ph <= stops[i + 1][0]) {\n            const t = (ph - stops[i][0]) / (stops[i + 1][0] - stops[i][0]);\n            return lerpRGB(stops[i][1], stops[i + 1][1], t);\n          }\n        }\n        return lerpRGB(stops[stops.length - 1][1], stops[stops.length - 1][1], 0);\n      }\n    }\n\n    function getRegime(vb, veq) {\n      if (vb < 0.05) return \"Initial\";\n      if (Math.abs(vb - veq) <= 0.35) return \"Equivalence Point\";\n      if (Math.abs(vb - veq) <= 2.0) return \"Near Equivalence\";\n      if (vb < veq) {\n        if (state.system !== \"strong_acid_strong_base\" && Math.abs(vb - veq * 0.5) <= veq * 0.35) {\n          return \"Buffer Region\";\n        }\n        return \"Pre-Equivalence\";\n      }\n      return \"Excess Titrant\";\n    }\n\n    const labCanvas = document.getElementById(\"labCanvas\");\n    const lctx = labCanvas.getContext(\"2d\");\n    const plotCanvas = document.getElementById(\"plotCanvas\");\n    const pctx = plotCanvas.getContext(\"2d\");\n    let LW = 0, LH = 0, PW = 0, PH = 0;\n\n    function setupResize(canvas, ctx, setter) {\n      const fn = () => {\n        const rect = canvas.parentElement.getBoundingClientRect();\n        const dpr = window.devicePixelRatio || 1;\n        canvas.width = Math.round(rect.width * dpr);\n        canvas.height = Math.round(rect.height * dpr);\n        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);\n        setter(rect.width, rect.height);\n      };\n      new ResizeObserver(fn).observe(canvas.parentElement);\n      fn();\n    }\n    setupResize(labCanvas, lctx, (w, h) => { LW = w; LH = h; });\n    setupResize(plotCanvas, pctx, (w, h) => { PW = w; PH = h; });\n\n    function updateUI() {\n      const ph = computePh(state.vb);\n      const veq = (state.ca * VA) / state.cb;\n      const phEq = computePh(veq);\n\n      document.getElementById(\"valPh\").textContent = ph.toFixed(2);\n      document.getElementById(\"valVeq\").textContent = `${veq.toFixed(1)} mL`;\n      document.getElementById(\"valPhEq\").textContent = phEq.toFixed(2);\n      document.getElementById(\"valRegime\").textContent = getRegime(state.vb, veq);\n\n      document.getElementById(\"lblVb\").textContent = `${state.vb.toFixed(1)} mL`;\n      document.getElementById(\"lblCa\").textContent = `${state.ca.toFixed(2)} M`;\n      document.getElementById(\"lblCb\").textContent = `${state.cb.toFixed(2)} M`;\n      document.getElementById(\"slVb\").value = state.vb.toFixed(1);\n\n      const kaLbl = document.getElementById(\"lblKa\");\n      if (state.system === \"weak_acid_strong_base\") kaLbl.innerHTML = \"pK<sub>a</sub> = 4.76\";\n      else if (state.system === \"weak_base_strong_acid\") kaLbl.innerHTML = \"pK<sub>b</sub> = 4.75\";\n      else kaLbl.textContent = \"Strong (100%)\";\n\n      document.getElementById(\"lblIndRange\").textContent = INDICATORS[state.indicator].label;\n    }\n\n    function spawnDrop() {\n      state.drops.push({ y: 0, vy: 120 });\n    }\n\n    function drawLab() {\n      lctx.clearRect(0, 0, LW, LH);\n      const cx = LW * 0.5;\n      const ph = computePh(state.vb);\n\n      // Stand rod\n      lctx.strokeStyle = \"#334155\";\n      lctx.lineWidth = 4;\n      lctx.beginPath();\n      lctx.moveTo(cx - 72, 24);\n      lctx.lineTo(cx - 72, LH - 26);\n      lctx.moveTo(cx - 95, LH - 26);\n      lctx.lineTo(cx + 85, LH - 26);\n      lctx.stroke();\n\n      // Clamp\n      lctx.strokeStyle = \"#475569\";\n      lctx.lineWidth = 3;\n      lctx.beginPath();\n      lctx.moveTo(cx - 72, LH * 0.24);\n      lctx.lineTo(cx - 14, LH * 0.24);\n      lctx.stroke();\n\n      // Burette\n      const burTop = 24;\n      const burH = LH * 0.36;\n      const burW = 22;\n      const burBot = burTop + burH;\n      const fillFrac = Math.max(0.05, 1 - state.vb / MAX_VB);\n      const liqTop = burBot - burH * fillFrac;\n\n      lctx.fillStyle = \"rgba(56, 189, 248, 0.35)\";\n      lctx.fillRect(cx - burW / 2 + 2, liqTop, burW - 4, burBot - liqTop);\n\n      lctx.strokeStyle = \"#94a3b8\";\n      lctx.lineWidth = 1.8;\n      lctx.strokeRect(cx - burW / 2, burTop, burW, burH);\n\n      // Burette tip\n      lctx.beginPath();\n      lctx.moveTo(cx - 5, burBot);\n      lctx.lineTo(cx - 2, burBot + 18);\n      lctx.lineTo(cx + 2, burBot + 18);\n      lctx.lineTo(cx + 5, burBot);\n      lctx.stroke();\n\n      // Tick marks\n      lctx.strokeStyle = \"rgba(148,163,184,0.45)\";\n      lctx.lineWidth = 1;\n      for (let i = 1; i < 6; i++) {\n        const ty = burTop + (burH / 6) * i;\n        lctx.beginPath();\n        lctx.moveTo(cx + burW / 2 - 6, ty);\n        lctx.lineTo(cx + burW / 2, ty);\n        lctx.stroke();\n      }\n\n      // Erlenmeyer flask\n      const flaskBot = LH - 30;\n      const flaskNeckY = burBot + 52;\n      const flaskH = Math.max(90, flaskBot - flaskNeckY);\n      const neckW = 28;\n      const baseW = 116;\n\n      // Liquid inside flask (rises slightly with vb)\n      const liqRatio = 0.34 + 0.32 * (state.vb / MAX_VB);\n      const liqY = flaskBot - flaskH * liqRatio;\n      const progress = (liqY - flaskNeckY) / flaskH;\n      const liqHalfW = (neckW / 2) + (baseW / 2 - neckW / 2) * Math.max(0, Math.min(1, progress));\n\n      lctx.fillStyle = indicatorColor(ph);\n      lctx.beginPath();\n      lctx.moveTo(cx - liqHalfW, liqY);\n      lctx.lineTo(cx + liqHalfW, liqY);\n      lctx.lineTo(cx + baseW / 2, flaskBot);\n      lctx.lineTo(cx - baseW / 2, flaskBot);\n      lctx.closePath();\n      lctx.fill();\n\n      // Ripple line on surface\n      if (state.ripple > 0.02) {\n        lctx.strokeStyle = `rgba(255,255,255,${state.ripple * 0.6})`;\n        lctx.lineWidth = 1.5;\n        lctx.beginPath();\n        lctx.ellipse(cx, liqY, liqHalfW * (1 - state.ripple * 0.5), 3, 0, 0, Math.PI * 2);\n        lctx.stroke();\n      }\n\n      // Flask glass outline\n      lctx.strokeStyle = \"#cbd5e1\";\n      lctx.lineWidth = 2;\n      lctx.beginPath();\n      lctx.moveTo(cx - neckW / 2, flaskNeckY - 18);\n      lctx.lineTo(cx - neckW / 2, flaskNeckY);\n      lctx.lineTo(cx - baseW / 2, flaskBot);\n      lctx.lineTo(cx + baseW / 2, flaskBot);\n      lctx.lineTo(cx + neckW / 2, flaskNeckY);\n      lctx.lineTo(cx + neckW / 2, flaskNeckY - 18);\n      lctx.stroke();\n\n      // Falling drops\n      const tipY = burBot + 18;\n      lctx.fillStyle = \"#7dd3fc\";\n      for (const d of state.drops) {\n        const py = tipY + d.y;\n        if (py < liqY) {\n          lctx.beginPath();\n          lctx.arc(cx, py, 3, 0, Math.PI * 2);\n          lctx.fill();\n        }\n      }\n\n      // Labels\n      lctx.fillStyle = \"#94a3b8\";\n      lctx.font = \"11px system-ui, sans-serif\";\n      lctx.textAlign = \"left\";\n      const titrantName = state.system === \"weak_base_strong_acid\" ? \"HCl Titrant\" : \"NaOH Titrant\";\n      lctx.fillText(titrantName, cx + 18, burTop + 16);\n      lctx.textAlign = \"center\";\n      lctx.fillStyle = \"#f8fafc\";\n      lctx.font = \"600 12px ui-monospace, monospace\";\n      lctx.fillText(`pH ${ph.toFixed(2)}`, cx, flaskBot - 14);\n    }\n\n    function drawPlot() {\n      pctx.clearRect(0, 0, PW, PH);\n      const padL = 38, padR = 16, padT = 14, padB = 30;\n      const w = Math.max(80, PW - padL - padR);\n      const h = Math.max(80, PH - padT - padB);\n\n      const toX = (v) => padL + (v / MAX_VB) * w;\n      const toY = (ph) => padT + (1 - ph / 14) * h;\n\n      // Indicator transition band\n      const ind = INDICATORS[state.indicator];\n      pctx.fillStyle = ind.bandColor;\n      pctx.fillRect(padL, toY(ind.high), w, toY(ind.low) - toY(ind.high));\n\n      // Grid\n      pctx.strokeStyle = \"rgba(148,163,184,0.14)\";\n      pctx.lineWidth = 1;\n      pctx.fillStyle = \"#64748b\";\n      pctx.font = \"10.5px ui-monospace, monospace\";\n\n      pctx.textAlign = \"right\";\n      for (let ph = 0; ph <= 14; ph += 2) {\n        const py = toY(ph);\n        pctx.beginPath(); pctx.moveTo(padL, py); pctx.lineTo(padL + w, py); pctx.stroke();\n        pctx.fillText(ph.toString(), padL - 6, py + 3.5);\n      }\n      pctx.textAlign = \"center\";\n      for (let v = 0; v <= MAX_VB; v += 10) {\n        const px = toX(v);\n        pctx.beginPath(); pctx.moveTo(px, padT); pctx.lineTo(px, padT + h); pctx.stroke();\n        pctx.fillText(`${v}`, px, padT + h + 15);\n      }\n\n      // Equivalence & half-equivalence vertical markers\n      const veq = (state.ca * VA) / state.cb;\n      pctx.save();\n      pctx.setLineDash([4, 4]);\n      if (veq <= MAX_VB) {\n        pctx.strokeStyle = \"rgba(245, 158, 11, 0.7)\";\n        pctx.beginPath(); pctx.moveTo(toX(veq), padT); pctx.lineTo(toX(veq), padT + h); pctx.stroke();\n        pctx.fillStyle = \"#f59e0b\";\n        pctx.fillText(`Veq`, toX(veq), padT + 10);\n      }\n      if (state.system !== \"strong_acid_strong_base\" && veq * 0.5 <= MAX_VB) {\n        pctx.strokeStyle = \"rgba(34, 197, 94, 0.5)\";\n        pctx.beginPath(); pctx.moveTo(toX(veq * 0.5), padT); pctx.lineTo(toX(veq * 0.5), padT + h); pctx.stroke();\n        pctx.fillStyle = \"#22c55e\";\n        pctx.fillText(`½Veq`, toX(veq * 0.5), padT + 10);\n      }\n      pctx.restore();\n\n      // Full titration curve\n      pctx.strokeStyle = \"#38bdf8\";\n      pctx.lineWidth = 2.2;\n      pctx.beginPath();\n      const steps = 200;\n      for (let i = 0; i <= steps; i++) {\n        const v = (i / steps) * MAX_VB;\n        const ph = computePh(v);\n        const px = toX(v), py = toY(ph);\n        if (i === 0) pctx.moveTo(px, py); else pctx.lineTo(px, py);\n      }\n      pctx.stroke();\n\n      // Current live point\n      const curPh = computePh(state.vb);\n      const cx = toX(state.vb), cy = toY(curPh);\n      pctx.fillStyle = \"#f59e0b\";\n      pctx.beginPath();\n      pctx.arc(cx, cy, 5.5, 0, Math.PI * 2);\n      pctx.fill();\n      pctx.strokeStyle = \"#ffffff\";\n      pctx.lineWidth = 1.8;\n      pctx.stroke();\n    }\n\n    // Event bindings\n    document.getElementById(\"sysSelect\").addEventListener(\"change\", (e) => { state.system = e.target.value; updateUI(); });\n    document.getElementById(\"indSelect\").addEventListener(\"change\", (e) => { state.indicator = e.target.value; updateUI(); });\n    document.getElementById(\"slVb\").addEventListener(\"input\", (e) => { state.vb = +e.target.value; updateUI(); });\n    document.getElementById(\"slCa\").addEventListener(\"input\", (e) => { state.ca = +e.target.value; updateUI(); });\n    document.getElementById(\"slCb\").addEventListener(\"input\", (e) => { state.cb = +e.target.value; updateUI(); });\n\n    document.getElementById(\"dropBtn\").addEventListener(\"click\", () => {\n      state.vb = Math.min(MAX_VB, +(state.vb + 0.1).toFixed(2));\n      spawnDrop();\n      updateUI();\n    });\n    document.getElementById(\"mlBtn\").addEventListener(\"click\", () => {\n      state.vb = Math.min(MAX_VB, +(state.vb + 1.0).toFixed(2));\n      spawnDrop();\n      updateUI();\n    });\n    document.getElementById(\"autoBtn\").addEventListener(\"click\", (e) => {\n      state.autoTitrate = !state.autoTitrate;\n      e.target.classList.toggle(\"active\", state.autoTitrate);\n      e.target.textContent = state.autoTitrate ? \"Stop Auto\" : \"Auto-Titrate\";\n    });\n    document.getElementById(\"resetBtn\").addEventListener(\"click\", () => {\n      state.vb = 0;\n      state.autoTitrate = false;\n      state.drops = [];\n      const btn = document.getElementById(\"autoBtn\");\n      btn.classList.remove(\"active\");\n      btn.textContent = \"Auto-Titrate\";\n      updateUI();\n    });\n\n    let lastTime = performance.now();\n    let dropTimer = 0;\n\n    function loop(now) {\n      const dt = Math.min((now - lastTime) / 1000, 0.05);\n      lastTime = now;\n\n      if (state.autoTitrate && state.vb < MAX_VB) {\n        const veq = (state.ca * VA) / state.cb;\n        const nearEq = Math.abs(state.vb - veq) < 2.2;\n        const rate = nearEq ? 1.2 : 4.2; // slow down near equivalence jump\n        state.vb = Math.min(MAX_VB, state.vb + rate * dt);\n        dropTimer += dt;\n        if (dropTimer > (nearEq ? 0.22 : 0.12)) {\n          dropTimer = 0;\n          spawnDrop();\n        }\n        if (state.vb >= MAX_VB) {\n          state.autoTitrate = false;\n          const btn = document.getElementById(\"autoBtn\");\n          btn.classList.remove(\"active\");\n          btn.textContent = \"Auto-Titrate\";\n        }\n        updateUI();\n      }\n\n      // Animate drops & ripples\n      for (let i = state.drops.length - 1; i >= 0; i--) {\n        const d = state.drops[i];\n        d.vy += 420 * dt;\n        d.y += d.vy * dt;\n        if (d.y > 140) {\n          state.drops.splice(i, 1);\n          state.ripple = 1.0;\n        }\n      }\n      state.ripple = Math.max(0, state.ripple - dt * 2.5);\n\n      drawLab();\n      drawPlot();\n      requestAnimationFrame(loop);\n    }\n\n    updateUI();\n    requestAnimationFrame(loop);\n  </script>\n</body>\n</html>"
+  }
+}

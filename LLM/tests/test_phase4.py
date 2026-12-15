@@ -1,0 +1,174 @@
+"""Phase 4 tests: examples verification, retrieval, search provider, and visual playground."""
+
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from LLM.libraries import inject_security_and_libraries
+from LLM.main import app
+from LLM.research.search import (
+    DuckDuckGoWikipediaSearchProvider,
+    NoOpSearchProvider,
+    get_search_provider,
+)
+from LLM.research.stage1 import run_stage1
+from LLM.retrieval import load_examples, retrieve_closest_examples
+from LLM.schemas import KnowledgeBrief, Stage2Output
+from LLM.stage2 import run_stage2
+from LLM.tests.test_phase1 import FakeLLMClient, _valid_brief_dict
+from LLM.tests.test_phase2 import _valid_stage2_dict
+from LLM.validator import PlaywrightValidator
+
+
+class Phase4Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.validator = PlaywrightValidator(wait_ms=500)
+
+    def test_all_three_examples_validate_schemas_and_pass_playwright(self) -> None:
+        examples = load_examples()
+        self.assertEqual(len(examples), 3)
+        filenames = {ex.filename for ex in examples}
+        self.assertEqual(
+            filenames,
+            {"simple_pendulum.json", "projectile_motion.json", "acid_base_titration.json"},
+        )
+
+        # Confirm all 3 user-updated examples validate cleanly and pass Playwright.
+        for ex in examples:
+            KnowledgeBrief.model_validate(ex.brief)
+            Stage2Output.model_validate(ex.output)
+            final_html, chosen = inject_security_and_libraries(
+                ex.output["html"], ex.output["libraries"]
+            )
+            res = self.validator.validate(final_html, chosen)
+            self.assertTrue(
+                res.ok,
+                f"Example {ex.filename} failed Playwright validation: {res.errors}",
+            )
+
+    def test_retrieval_returns_two_closest_and_supports_drop_in_files(self) -> None:
+        chem_hits = retrieve_closest_examples("acid base pH titration neutralization", k=2)
+        self.assertEqual(len(chem_hits), 2)
+        self.assertEqual(chem_hits[0].filename, "acid_base_titration.json")
+
+        proj_hits = retrieve_closest_examples("projectile launch parabola bounce", k=2)
+        self.assertEqual(len(proj_hits), 2)
+        self.assertEqual(proj_hits[0].filename, "projectile_motion.json")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            for src in Path(load_examples()[0].filename).parent.glob("*.json"):
+                pass
+            # Copy one existing example + drop in a brand new optics file.
+            pendulum = load_examples()[2]
+            (tmp / "pendulum.json").write_text(
+                json.dumps(
+                    {
+                        "topic": pendulum.topic,
+                        "keywords": list(pendulum.keywords),
+                        "brief": pendulum.brief,
+                        "output": pendulum.output,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (tmp / "snells_law.json").write_text(
+                json.dumps(
+                    {
+                        "topic": "Snell's Law Optics",
+                        "keywords": ["optics", "refraction", "snell", "light", "prism"],
+                        "brief": {"summary": "Light bending across refractive index boundary", "core_theory": "n1 sin(theta1) = n2 sin(theta2)"},
+                        "output": {"libraries": ["katex"]},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            hits = retrieve_closest_examples("optics refraction snell", k=2, examples_dir=tmp)
+            self.assertEqual(hits[0].filename, "snells_law.json")
+
+    def test_stage1_and_stage2_include_retrieved_examples_in_prompts(self) -> None:
+        fake = FakeLLMClient([json.dumps(_valid_brief_dict()), json.dumps(_valid_stage2_dict())])
+        s1 = run_stage1("pendulum oscillation", client=fake)
+        self.assertIn("Reference examples", fake.calls[0]["messages"][0]["content"])
+
+        from LLM.retrieval import retrieve_stage2_examples
+
+        ex2 = retrieve_stage2_examples("pendulum oscillation", k=2)
+        run_stage2(brief=s1.brief, client=fake, examples=ex2)
+        self.assertIn("Reference examples", fake.calls[1]["messages"][0]["content"])
+
+    def test_search_provider_disabled_by_default_and_pluggable(self) -> None:
+        with patch.dict(os.environ, {"ENABLE_WEB_SEARCH": "false"}, clear=False):
+            self.assertIsInstance(get_search_provider(), NoOpSearchProvider)
+
+        with patch.dict(os.environ, {"ENABLE_WEB_SEARCH": "true"}, clear=False):
+            provider = get_search_provider()
+            self.assertIsInstance(provider, DuckDuckGoWikipediaSearchProvider)
+
+        # Verify deduplication and resilient error handling.
+        provider = DuckDuckGoWikipediaSearchProvider()
+        with patch.object(
+            provider,
+            "_search_wikipedia",
+            return_value=[
+                type("R", (), {"title": "W", "url": "https://en.wikipedia.org/wiki/Pendulum", "snippet": "Wiki snippet"})()
+            ],
+        ), patch.object(
+            provider,
+            "_search_duckduckgo",
+            return_value=[
+                type("R", (), {"title": "W dup", "url": "https://en.wikipedia.org/wiki/Pendulum", "snippet": "Dup"})(),
+                type("R", (), {"title": "DDG", "url": "https://example.org/pendulum", "snippet": "DDG snippet"})(),
+            ],
+        ):
+            results = provider.search("pendulum", max_results=5)
+            self.assertEqual(len(results), 2)
+            self.assertEqual(results[0].title, "W")
+            self.assertEqual(results[1].title, "DDG")
+
+    def test_playground_page_served_with_safe_iframe_sandbox(self) -> None:
+        client = TestClient(app)
+        res = client.get("/")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("text/html", res.headers["content-type"])
+        self.assertIn('sandbox="allow-scripts"', res.text)
+        self.assertNotIn("allow-same-origin", res.text)
+        self.assertIn("/research", res.text)
+        self.assertIn("/generate", res.text)
+
+    def test_gemma_client_retries_transient_503_and_falls_back(self) -> None:
+        from LLM.client import GemmaClient
+
+        calls: list[str] = []
+
+        class FakeModels:
+            def generate_content(self, *, model, contents, config):
+                calls.append(model)
+                if model == "gemma-4-31b-it":
+                    raise RuntimeError("503 UNAVAILABLE: This model is currently experiencing high demand.")
+                return type("Resp", (), {"text": '{"ok": true}'})()
+
+        client = GemmaClient(
+            api_key="test-key",
+            model="gemma-4-31b-it",
+            fallback_models=("gemma-4-26b-a4b-it",),
+            max_retries=2,
+        )
+        client._client = type("FakeGenAI", (), {"models": FakeModels()})()
+
+        with patch("LLM.client.time.sleep"):
+            out = client.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
+
+        self.assertEqual(out, '{"ok": true}')
+        self.assertEqual(calls, ["gemma-4-31b-it", "gemma-4-31b-it", "gemma-4-26b-a4b-it"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
