@@ -102,10 +102,7 @@ def generate_simulation(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     try:
-        settings = get_settings()
-        stage2_examples = retrieve_stage2_examples(
-            request.topic, k=settings.max_context_examples
-        )
+        stage2_examples = retrieve_stage2_examples(request.topic, k=1)
         stage2_result = run_stage2(
             brief=stage1_result.brief,
             client=client,

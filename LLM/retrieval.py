@@ -126,8 +126,8 @@ def retrieve_stage1_examples(topic: str, k: int = 3, examples_dir: Path | None =
     return [{"topic": rec.topic, "brief": rec.brief} for rec in records]
 
 
-def retrieve_stage2_examples(topic: str, k: int = 3, examples_dir: Path | None = None) -> list[dict]:
-    """Return `k` closest Stage 2 examples with full brief + full HTML (fits easily in 250K TPM)."""
+def retrieve_stage2_examples(topic: str, k: int = 1, examples_dir: Path | None = None) -> list[dict]:
+    """Return the `k` closest Stage 2 examples (default single closest) for raw HTML prompting."""
     records = retrieve_closest_examples(topic, k=k, examples_dir=examples_dir)
     return [
         {"topic": rec.topic, "brief": rec.brief, "output": rec.output}

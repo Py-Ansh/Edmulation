@@ -21,7 +21,7 @@ from LLM.retrieval import load_examples, retrieve_closest_examples
 from LLM.schemas import KnowledgeBrief, Stage2Output
 from LLM.stage2 import run_stage2
 from LLM.tests.test_phase1 import FakeLLMClient, _valid_brief_dict
-from LLM.tests.test_phase2 import _valid_stage2_dict
+from LLM.tests.test_phase2 import _valid_stage2_html
 from LLM.validator import PlaywrightValidator
 
 
@@ -93,15 +93,21 @@ class Phase4Tests(unittest.TestCase):
             self.assertEqual(hits[0].filename, "snells_law.json")
 
     def test_stage1_and_stage2_include_retrieved_examples_in_prompts(self) -> None:
-        fake = FakeLLMClient([json.dumps(_valid_brief_dict()), json.dumps(_valid_stage2_dict())])
+        fake = FakeLLMClient([json.dumps(_valid_brief_dict()), _valid_stage2_html()])
         s1 = run_stage1("pendulum oscillation", client=fake)
         self.assertIn("Reference examples", fake.calls[0]["messages"][0]["content"])
 
         from LLM.retrieval import retrieve_stage2_examples
 
-        ex2 = retrieve_stage2_examples("pendulum oscillation", k=2)
+        ex2 = retrieve_stage2_examples("pendulum oscillation", k=3)
+        self.assertEqual(len(ex2), 3)
         run_stage2(brief=s1.brief, client=fake, examples=ex2)
-        self.assertIn("Reference examples", fake.calls[1]["messages"][0]["content"])
+        stage2_prompt = fake.calls[1]["messages"][0]["content"]
+        # Stage 2 injects ONLY the single closest reference lab's unescaped raw HTML.
+        self.assertIn("Reference HTML simulation (Simple Pendulum)", stage2_prompt)
+        self.assertIn("Simple Pendulum Lab (RK4 Nonlinear Solver)", stage2_prompt)
+        self.assertNotIn("Projectile Motion Lab", stage2_prompt)
+        self.assertNotIn("Acid-Base Titration Lab", stage2_prompt)
 
     def test_search_provider_disabled_by_default_and_pluggable(self) -> None:
         with patch.dict(os.environ, {"ENABLE_WEB_SEARCH": "false"}, clear=False):

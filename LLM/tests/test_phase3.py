@@ -103,42 +103,23 @@ class Phase3Tests(unittest.TestCase):
 
     def test_repair_loop_recovers_on_second_attempt_reusing_brief(self) -> None:
         brief = KnowledgeBrief.model_validate(_valid_brief_dict())
-        broken_stage2 = {
-            "title": "Broken",
-            "explanation": "Has JS bug",
-            "equations": ["x=1"],
-            "libraries": ["chartjs", "katex"],
-            "html": "<!DOCTYPE html><html><body><canvas id='c' width='300' height='200'></canvas><script>oops();</script></body></html>",
-        }
-        fixed_stage2 = {
-            "title": "Fixed",
-            "explanation": "Works cleanly",
-            "equations": ["E=mc^2"],
-            "libraries": ["chartjs", "katex"],
-            "html": _good_html(),
-        }
+        broken_html = "<!DOCTYPE html><html><body><canvas id='c' width='300' height='200'></canvas><script>oops();</script></body></html>"
+        fixed_html = _good_html()
 
-        fake = FakeLLMClient([json.dumps(broken_stage2), json.dumps(fixed_stage2)])
+        fake = FakeLLMClient([broken_html, fixed_html])
         res = run_stage2(brief=brief, client=fake, validator=self.validator, max_attempts=3)
         self.assertEqual(res.attempts, 2)
         self.assertEqual(len(fake.calls), 2)
-        # Verify Playwright errors were sent back in the repair prompt.
+        # Verify fresh 3-turn repair context and Playwright error feedback.
+        self.assertEqual(len(fake.calls[1]["messages"]), 3)
         repair_prompt = fake.calls[1]["messages"][-1]["content"]
         self.assertIn("pageerror", repair_prompt)
 
     def test_generate_returns_clean_error_json_after_3_failed_attempts(self) -> None:
         brief_json = json.dumps(_valid_brief_dict())
-        bad_stage2 = json.dumps(
-            {
-                "title": "Always Broken",
-                "explanation": "Still broken",
-                "equations": ["x=1"],
-                "libraries": ["katex"],
-                "html": "<!DOCTYPE html><html><body><div>$$unrendered$$</div></body></html>",
-            }
-        )
+        bad_html = "<!DOCTYPE html><html><body><div>$$unrendered$$</div></body></html>"
         # 1 Stage 1 call + 3 Stage 2 calls (brief reused, Stage 1 NOT retried).
-        fake = FakeLLMClient([brief_json, bad_stage2, bad_stage2, bad_stage2])
+        fake = FakeLLMClient([brief_json, bad_html, bad_html, bad_html])
         fail_validator = type(
             "FailValidator",
             (),
@@ -156,6 +137,8 @@ class Phase3Tests(unittest.TestCase):
             self.assertIn("3 attempts", body["error"])
             self.assertEqual(len(fake.calls), 4)  # 1 research + 3 stage2 repairs
             self.assertEqual(len(body["attempt_logs"]), 4)
+            # Confirm 3rd attempt stayed a 3-turn repair list (no stacked history bloat).
+            self.assertEqual(len(fake.calls[3]["messages"]), 3)
         finally:
             app.dependency_overrides.clear()
 

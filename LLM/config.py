@@ -50,7 +50,7 @@ def get_settings() -> Settings:
         max_context_examples=int(os.getenv("MAX_CONTEXT_EXAMPLES", "3")),
         request_timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "90")),
         research_temperature=0.3,
-        build_temperature=0.2,
+        build_temperature=0.3,
         enable_web_search=_env_bool("ENABLE_WEB_SEARCH", default=False),
     )
 
