@@ -90,6 +90,10 @@ class KnowledgeBrief(BaseModel):
     numerical_method: NumericalMethodSpec
     visualization: VisualizationSpec
     recommended_libraries: list[str] = Field(default_factory=list)
+    detailed_prompt: str = Field(
+        default="",
+        description="Complete Stage 2 specification prompt covering theme, UI, 3D/2D views, physics, graphs, KaTeX, and QA.",
+    )
 
 
 class ResearchRequest(BaseModel):

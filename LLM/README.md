@@ -18,13 +18,13 @@ Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemist
 
 ## How the Two-Stage Pipeline Works
 
-1. **Stage 1 — Research (`LLM/research/stage1.py`):**
+1. **Stage 1 — Research & Master Prompt Architect (`LLM/research/stage1.py`):**
    * Takes a topic string (plus optional DuckDuckGo + Wikipedia snippets when `ENABLE_WEB_SEARCH=true`).
-   * Uses up to `MAX_CONTEXT_EXAMPLES` (default `3`) closest briefs from `LLM/examples/` via `retrieve_stage1_examples()`.
-   * Generates a structured `KnowledgeBrief` JSON (`summary`, `core_theory`, LaTeX `equations` with SI units, interactive `parameters`, `derived_quantities`, `numerical_method`, `visualization`, and `recommended_libraries`), validated with Pydantic (1 automatic retry on schema error).
+   * Produces two delimited sections: `===BRIEF_JSON===` (validated with Pydantic against `KnowledgeBrief`: `summary`, `core_theory`, LaTeX `equations` with SI units, interactive `parameters`, `derived_quantities`, `numerical_method`, 4 `visualization.graphs`, and `recommended_libraries`) and `===DETAILED_PROMPT===` (an exhaustive, topic-specific single-file build specification covering the `#050505` dark-glass pure-CSS3 theme, 3D/2D views, single-source-of-truth geometry, fixed-`dt` physics, 8+ presets, 4 Chart.js graphs, KaTeX equations, no-`$` display guardrails, and QA checklist). Retries once automatically on schema or short-prompt errors.
 2. **Stage 2 — Build & Validate (`LLM/stage2.py`, `LLM/validator.py`):**
-   * Feeds the `KnowledgeBrief` plus the **single closest** unescaped reference simulation (`retrieve_stage2_examples(..., k=1)`) to the model.
-   * The model outputs **raw HTML only** (`<!DOCTYPE html>` to `</html>`, extracted via `extract_raw_html()`), while `title`, `explanation`, `equations`, and `libraries` are populated directly from the validated Stage 1 `KnowledgeBrief`.
+   * Consumes Stage 1's `detailed_prompt` directly together with the structured physics brief — **without injecting external examples** into Stage 2.
+   * The model outputs **raw HTML only** (`<!DOCTYPE html>` to `</html>`, extracted via `extract_raw_html()`) using pure CSS3 (no Tailwind or FontAwesome CDNs under CSP), while `title`, `explanation`, `equations`, and `libraries` are populated directly from `KnowledgeBrief`.
+   * Resolves required pinned libraries from `LLM/libraries.py` (including `threejs` + `OrbitControls.js`, `chartjs`, `katex`), injects CSP + tags, and runs headless Playwright checks (including collapsed zero-height canvas detection) with up to 3 auto-repair attempts.
    * `inject_security_and_libraries()` strips any unapproved external `<script src>` / `<link href>` tags and injects the strict CSP `<meta>`, pinned CDN assets (e.g., KaTeX with SRI hashes), and inline `LLM/static/sim-helpers.js`.
    * `PlaywrightValidator` runs the final HTML in headless Chrome/Edge/Chromium—checking for zero `pageerror` / `console.error`, loaded library globals, rendered KaTeX (no raw `$$`), non-blank canvas/SVG, and zero `NaN`/`Infinity`/`undefined` before and after interacting with sliders/buttons. Failed checks trigger up to **3** stateless repair attempts.
 
@@ -44,9 +44,10 @@ Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemist
    GEMINI_API_KEY=your_google_api_key_here
    LLM_MODEL=gemini-3.5-flash-lite
    LLM_FALLBACK_MODELS=gemini-3.8-flash,gemini-3.6-flash
+   LLM_THINKING_LEVEL=HIGH
    MAX_CONTEXT_EXAMPLES=3
    LLM_API_RETRIES=2
-   LLM_TIMEOUT_SECONDS=90
+   LLM_TIMEOUT_SECONDS=180
    ENABLE_WEB_SEARCH=false
    ```
 
@@ -89,7 +90,7 @@ Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemist
 
 ### Option 3: Automated Test Suite (No API Key Needed)
 
-Run both the Node helper tests and the 23 Python unit + headless Playwright tests from the repository root:
+Run both the Node helper tests and the 27 Python unit + headless Playwright tests from the repository root:
 
 ```powershell
 node LLM/tests/test_sim_helpers.mjs
@@ -135,7 +136,7 @@ Drop a `.json` file into `LLM/examples/` following `simple_pendulum.json`, `proj
 }
 ```
 
-`LLM/retrieval.py` reads `LLM/examples/*.json` dynamically: Stage 1 uses up to `MAX_CONTEXT_EXAMPLES` closest briefs, and Stage 2 injects the **single closest** (`k=1`) example's raw `output.html`. Do **not** include `<script src>` or `<link>` tags in `output.html`; `inject_security_and_libraries()` injects pinned tags and CSP automatically.
+`LLM/examples/*.json` stores reference briefs and verified simulations checked by the test suite (and indexed by `LLM/retrieval.py`). Because Stage 1 now generates a complete, self-contained `===DETAILED_PROMPT===` per topic, Stage 2 does not inject external few-shot examples during live generation. Do **not** include `<script src>` or `<link>` tags in `output.html`; `inject_security_and_libraries()` injects pinned tags (such as `three.min.js` + `OrbitControls.js`) and CSP automatically.
 
 ---
 

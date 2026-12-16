@@ -1,6 +1,7 @@
-"""Stage 2: Convert a KnowledgeBrief into a validated, CSP-hardened raw HTML5 simulation."""
+"""Stage 2: Build a self-contained, CSP-hardened raw HTML5 simulation from Stage 1's prompt."""
 
 from dataclasses import dataclass
+import logging
 import re
 
 from .client import TextGenerator
@@ -8,6 +9,8 @@ from .config import get_settings
 from .libraries import inject_security_and_libraries, render_catalog_prompt
 from .schemas import AttemptLog, KnowledgeBrief, Stage2Output
 from .validator import HTMLValidator
+
+logger = logging.getLogger("llm.stage2")
 
 _HTML_FENCE_RE = re.compile(r"```(?:html)?\s*([\s\S]*?)\s*```", flags=re.IGNORECASE)
 _DOCTYPE_RE = re.compile(r"<!DOCTYPE\s+html\b", flags=re.IGNORECASE)
@@ -36,53 +39,40 @@ def extract_raw_html(text: str) -> str:
 
 
 def _resolve_stage2_libraries(brief: KnowledgeBrief) -> list[str]:
-    """Derive Stage 2 library names from the Stage 1 brief, ensuring katex when equations exist."""
+    """Derive library names from the Stage 1 brief so all required globals are preloaded."""
     libs = list(brief.recommended_libraries or [])
     if brief.equations and "katex" not in libs:
         libs.append("katex")
+    if brief.visualization.graphs and "chartjs" not in libs:
+        libs.append("chartjs")
     if not libs:
         libs = ["katex"]
     return libs
 
 
 def build_stage2_system_prompt(recommended_libraries: list[str] | None = None) -> str:
-    """Build the Stage 2 system prompt demanding raw HTML5 Canvas + dark-lab polish."""
+    """Build the Stage 2 system prompt instructing faithful implementation of Stage 1's spec."""
     selected = list(recommended_libraries) if recommended_libraries is not None else ["katex"]
     if "katex" not in selected:
         selected.append("katex")
     catalog_text = render_catalog_prompt(selected=selected)
 
-    return f"""You are a senior interactive science and mathematics simulation engineer.
-Given a Stage 1 JSON knowledge brief and one unescaped reference simulation, build a visually polished, bug-free, dark-theme 2D HTML5 Canvas simulation matching the reference lab style.
+    return f"""You are a senior scientific simulation web engineer.
+Implement the complete specification prompt provided by the user as ONE standalone, bug-free HTML5 file.
 
-OUTPUT FORMAT (CRITICAL):
-- Output RAW HTML ONLY — start directly with `<!DOCTYPE html>` and end with `</html>`.
-- Do NOT wrap the output in JSON and do NOT add markdown fences or commentary outside the HTML.
-- Use standalone vanilla HTML5 `<canvas>` + CSS + JavaScript with `ResizeObserver` + `window.devicePixelRatio` HiDPI scaling (do NOT reference external helper libraries that aren't in your `<script>`).
+OUTPUT FORMAT & SECURITY RULES (CRITICAL):
+1. Output RAW HTML ONLY — start directly with `<!DOCTYPE html>` and end with `</html>`. Do NOT wrap in JSON or prose.
+2. NEVER write `<script src=...>` or `<link href=...>` tags (do NOT include Tailwind CDN, FontAwesome CDN, or external stylesheets/scripts). The server automatically injects CSP and the pinned scripts/styles for the preloaded libraries below.
+3. Because Tailwind CDN and FontAwesome CDN are NOT loaded under strict CSP (`connect-src 'none'`), write all layout, dark-glass cards (`.glass-card`, `.glass-input`, `.btn-white`, `.btn-secondary-glass`), responsive grids, and icons using **pure CSS3** and inline SVG or clean Unicode symbols (never rely on Tailwind utility classes or `fa-*` icon classes).
+4. NEVER make network requests (`fetch`, `XMLHttpRequest`, `WebSocket`).
+5. **CSS Layout & Canvas Sizing (CRITICAL — Prevent 0px Collapse):**
+   - Never let a flex column shrink your main viewport! Give the main simulation canvas container explicit `flex: 0 0 auto; flex-shrink: 0; min-height: 460px; height: 520px; width: 100%;` (before summary cards and charts below it) so `clientWidth` and `clientHeight` are ALWAYS >= 460px before Three.js or 2D Canvas initializes.
+   - Give `<header>` `min-height: 56px; height: auto; flex-wrap: wrap; gap: 0.5rem;` and compact `white-space: nowrap;` buttons so the top bar never crowds or wraps awkwardly at 1280px width.
+6. Wait for `DOMContentLoaded` before initializing `THREE`, `Chart`, and `katex.render(...)`. Ensure 3D apparatus pieces share coherent heights and alignment with `OrbitControls.target` aimed at the center of the experiment, and make all 4 Chart.js graphs use `{{x, y}}` numeric points with `scales.x.type = 'linear'` and `animation: false`. Always guard `.toFixed()` calls with `Number.isFinite(Number(v))` (especially inside `requestAnimationFrame`, HUD readouts, and Chart.js tick/tooltip callbacks) so `undefined.toFixed` can never throw.
+7. **ZERO Raw `$` or `$$` in Visible UI Text (CRITICAL):**
+   Never write `$m$`, `$k$`, `$\zeta$`, `$\lambda$`, or `$$...$$` anywhere inside parameter labels, slider headers, HUD metrics, summary cards, comparison tables, or Chart.js titles/axes/tooltips. Always write plain Unicode symbols (`Mass (m)`, `Wavelength (λ)`, `Damping Ratio (ζ)`), and render equations exclusively via `katex.render(latex, elem, {{ displayMode: true, throwOnError: false }})`.
 
-DARK-LAB DESIGN SYSTEM:
-1. CSS tokens & responsive shell:
-   - Exact variables: `--bg:#0b1120; --panel:#111827; --border:#1f2937; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --emerald:#22c55e; --amber:#f59e0b; --danger:#ef4444;`
-   - `<header>`: concise `<h1>` title, 1-line governing formula subtitle, and Play/Pause + Reset + domain-specific action buttons (e.g. Vectors: ON, Fire, Drop).
-   - `.workspace`: `display: grid; grid-template-columns: 1fr 340px; min-height: 0;` (collapsing cleanly under `@media (max-width: 860px)`).
-2. Left `.stage-col`:
-   - Main interactive `<canvas>` inside `.canvas-wrap` using `ResizeObserver` and `ctx.setTransform(dpr, 0, 0, dpr, 0, 0)`.
-   - Whenever `visualization.graphs` is non-empty, include a `.plot-wrap` `<canvas>` showing a live graph with `niceStep` numbered ticks, subtle gridlines (`rgba(148,163,184,0.14)`), axis labels with units, zero line, and a live moving state dot.
-3. Right `.sidebar` (`overflow-y: auto`):
-   - 2-column `.telemetry-grid` of `.stat-card`s displaying all derived quantities formatted cleanly with units.
-   - Optional `.energy-box` progress bars (e.g. KE / PE / Total) when energy or fractions apply.
-   - `.control-group` range sliders for every parameter in the brief (with live formatted value + unit labels) plus `.presets` buttons where helpful.
-   - `.math-card` (`#0b1120` card with `#1f2937` border): render every governing equation on `DOMContentLoaded` using `if (window.katex) {{ katex.render(latex, el, {{ displayMode: true, throwOnError: false }}); }}` (never leave raw `$$` in visible text!) plus a clean symbol + SI unit list. Style `.katex {{ color: #f8fafc; font-size: 0.96em; }}`.
-   - Compact 2-line `.tip-box` ("Observe / Try this").
-
-VISUAL POLISH & ZERO-BUG PHYSICS GUARDRAILS:
-- Start alive immediately on load with realistic active defaults (never a blank or zero-motion screen).
-- Use radial gradients on particles/bobs, translucent fills for glass/liquids, fading motion trails, dashed reference lines, labeled `drawArrow()` vectors, and on-canvas callouts (e.g. apex, threshold, equivalence markers).
-- Compute dynamic `scale`, `toX`, `toY` from `(W, H)` and parameter `[min, max]` extremes so objects NEVER clip off-canvas or collide with walls at ANY slider setting.
-- Positive radii/widths only (`Math.max(..., 1)` on widths/radii/coils); convert degrees to radians before `Math.sin`/`Math.cos`; guard divisions with `Math.max(..., 1e-6)`.
-- Clamp frame `dt = Math.min((now - last) / 1000, 0.05)` and run 2-3 RK4 substeps for ODEs (zero `NaN` or `Infinity`).
-- NEVER write `<script src=...>` or `<link href=...>` tags, and NEVER make network calls (`fetch`, `XMLHttpRequest`, `WebSocket`). The server injects CSP and pinned KaTeX tags automatically.
-
+PRELOADED LIBRARIES (already available globally when your inline <script> runs):
 {catalog_text}"""
 
 
@@ -103,37 +93,28 @@ class Stage2Result:
     attempt_logs: list[AttemptLog]
 
 
-def _format_examples_section(examples: list[dict] | None) -> str:
-    """Include ONLY the single closest reference simulation's raw unescaped HTML."""
-    if not examples:
-        return ""
-    top = examples[0]
-    raw_html = (
-        (top.get("output") or {}).get("html")
-        or top.get("html")
-        or ""
-    ).strip()
-    if not raw_html:
-        return ""
-    topic_label = top.get("topic") or "Reference Lab"
-    return (
-        f"\n\nReference HTML simulation ({topic_label}) — match this dark-lab layout, "
-        f"CSS polish, HiDPI canvas setup, and interactive quality:\n\n{raw_html}"
-    )
-
-
 def build_stage2_messages(
     brief: KnowledgeBrief,
-    examples: list[dict] | None = None,
+    examples: list[dict] | None = None,  # unused: Stage 1 detailed_prompt is self-contained
 ) -> list[dict[str, str]]:
-    """Construct the initial Stage 2 prompt requesting raw HTML only."""
-    examples_text = _format_examples_section(examples)
-    prompt = (
-        "Build the complete, self-contained HTML5 simulation for this Stage 1 knowledge brief:\n\n"
-        f"{brief.model_dump_json(indent=2)}"
-        f"{examples_text}\n\n"
-        "Output ONLY the raw HTML document starting with <!DOCTYPE html> and ending with </html>."
-    )
+    """Construct Stage 2 prompt directly from Stage 1's detailed specification prompt."""
+    spec_text = brief.detailed_prompt.strip()
+    if spec_text:
+        prompt = (
+            f"{spec_text}\n\n"
+            "---\n"
+            "Structured physics reference (equations, parameters, numerical dt):\n"
+            f"{brief.model_dump_json(exclude={'detailed_prompt'}, indent=2)}\n\n"
+            "Implement EVERY requirement in the specification prompt above cleanly using pure CSS3 "
+            "(no Tailwind CDN or FontAwesome CDN) and the preloaded global libraries. "
+            "Output ONLY the raw HTML document starting with <!DOCTYPE html> and ending with </html>."
+        )
+    else:
+        prompt = (
+            "Build the complete, self-contained HTML5 simulation for this Stage 1 knowledge brief:\n\n"
+            f"{brief.model_dump_json(exclude={'detailed_prompt'}, indent=2)}\n\n"
+            "Output ONLY the raw HTML document starting with <!DOCTYPE html> and ending with </html>."
+        )
     return [{"role": "user", "content": prompt}]
 
 
@@ -163,6 +144,7 @@ def run_stage2(
             extracted_html = extract_raw_html(raw_output)
         except ValueError as exc:
             last_error = str(exc)
+            logger.warning("[Stage2] Attempt %d/%d HTML extraction failed: %s", attempt, max_attempts, last_error)
             logs.append(AttemptLog(stage="stage2_html", attempt=attempt, ok=False, error=last_error))
             if attempt < max_attempts:
                 messages = [
@@ -194,14 +176,15 @@ def run_stage2(
 
         val_result = validator.validate(final_html, chosen_libs)
         if val_result.ok:
+            logger.info("[Stage2] Attempt %d/%d Playwright validation PASSED (%d chars HTML).", attempt, max_attempts, len(final_html))
             logs.append(AttemptLog(stage="stage2_validate", attempt=attempt, ok=True))
             return Stage2Result(output=final_output, attempts=attempt, attempt_logs=logs)
 
         last_error = "; ".join(val_result.errors)
+        logger.warning("[Stage2] Attempt %d/%d Playwright validation FAILED: %s", attempt, max_attempts, last_error)
         logs.append(AttemptLog(stage="stage2_validate", attempt=attempt, ok=False, error=last_error))
         if attempt < max_attempts:
             error_bullets = "\n".join(f"- {err}" for err in val_result.errors)
-            # Fresh 3-turn repair context (do not stack previous failed HTML turns).
             messages = [
                 base_messages[0],
                 {"role": "assistant", "content": extracted_html},
@@ -210,10 +193,11 @@ def run_stage2(
                     "content": (
                         "The simulation HTML failed headless browser checks with these errors:\n"
                         f"{error_bullets}\n\n"
-                        "Fix every error above (check JS initialization order, `if (window.katex)` math rendering, "
-                        "zero NaN values, slider/button handlers, and initial canvas/plot drawing) while keeping "
-                        "the dark-lab layout and physics intact. Return ONLY the corrected raw HTML document "
-                        "starting with <!DOCTYPE html> and ending with </html>."
+                        "Fix every error above (check DOMContentLoaded init order, KaTeX rendering, "
+                        "OrbitControls/Chart initialization, zero NaN values, slider/button handlers, "
+                        "and non-blank canvas/chart height) while keeping the full specification intact. "
+                        "Return ONLY the corrected raw HTML document starting with <!DOCTYPE html> "
+                        "and ending with </html>."
                     ),
                 },
             ]

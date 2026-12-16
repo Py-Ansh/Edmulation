@@ -102,20 +102,25 @@ LIBRARY_CATALOG: dict[str, LibrarySpec] = {
         name="threejs",
         global_name="THREE",
         version="r128",
-        when_to_use="3D orbital mechanics, 3D fields/molecules, wave surfaces, or 3D vectors.",
+        when_to_use="3D simulations, outdoor physics environments, orbital mechanics, 3D molecules, or vector fields (includes THREE.OrbitControls).",
         scripts=(
             AssetRef(
                 url="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
                 sri="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu",
             ),
+            AssetRef(
+                url="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js",
+                sri="sha384-wagZhIFgY4hD+7awjQjR4e2E294y6J2HSnd8eTNc15ZubTeQeVRZwhQJ+W6hnBsf",
+            ),
         ),
         styles=(),
         usage_snippet=(
             "const scene = new THREE.Scene();\n"
-            "const camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 1000);\n"
-            "const renderer = new THREE.WebGLRenderer({ antialias: true });\n"
+            "const camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 1000);\n"
+            "const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });\n"
             "renderer.setSize(w, h); container.appendChild(renderer.domElement);\n"
-            "camera.position.set(0, 2, 6); renderer.render(scene, camera);"
+            "const controls = new THREE.OrbitControls(camera, renderer.domElement);\n"
+            "camera.position.set(0, 5, 12); controls.update(); renderer.render(scene, camera);"
         ),
     ),
     "mathjs": LibrarySpec(

@@ -31,6 +31,7 @@ class Settings:
     request_timeout_seconds: int
     research_temperature: float
     build_temperature: float
+    thinking_level: str
     enable_web_search: bool
 
 
@@ -42,15 +43,17 @@ def get_settings() -> Settings:
         "GEMMA_FALLBACK_MODELS", "gemini-3.8-flash,gemini-3.6-flash"
     )
     fallbacks = tuple(m.strip() for m in raw_fallbacks.split(",") if m.strip())
+    thinking_level = (os.getenv("LLM_THINKING_LEVEL", "HIGH") or "HIGH").strip().upper()
     return Settings(
         gemini_api_key=api_key,
         model_name=model_name,
         fallback_models=fallbacks,
         max_api_retries=int(os.getenv("LLM_API_RETRIES", "2")),
         max_context_examples=int(os.getenv("MAX_CONTEXT_EXAMPLES", "3")),
-        request_timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "90")),
+        request_timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "180")),
         research_temperature=0.3,
         build_temperature=0.3,
+        thinking_level=thinking_level,
         enable_web_search=_env_bool("ENABLE_WEB_SEARCH", default=False),
     )
 

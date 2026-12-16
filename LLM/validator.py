@@ -32,20 +32,68 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
       missingGlobals.push(g);
     }
   }
+  if (expectedGlobals.includes('THREE') && window.THREE && typeof window.THREE.OrbitControls === 'undefined') {
+    missingGlobals.push('THREE.OrbitControls');
+  }
 
   const bodyText = document.body ? (document.body.innerText || '') : '';
   const hasRawDoubleDollar = bodyText.includes('$$');
+  const hasRawInlineDollarLatex = /\$[A-Za-z\\][^$\n]{0,30}\$/.test(bodyText);
   const katexNodes = document.querySelectorAll('.katex').length;
   const katexErrors = document.querySelectorAll('.katex-error').length;
 
   const canvases = Array.from(document.querySelectorAll('canvas'));
   const svgs = Array.from(document.querySelectorAll('svg'));
 
+  const isVisibleInLayout = (el) => {
+    let cur = el;
+    while (cur && cur.nodeType === 1) {
+      const cs = getComputedStyle(cur);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) {
+        return false;
+      }
+      cur = cur.parentElement;
+    }
+    return true;
+  };
+
+  const isClippedByTinyOverflowAncestor = (el) => {
+    let cur = el.parentElement;
+    while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement) {
+      const cs = getComputedStyle(cur);
+      const clips =
+        cs.overflow === 'hidden' ||
+        cs.overflow === 'clip' ||
+        cs.overflowY === 'hidden' ||
+        cs.overflowY === 'clip';
+      if (clips) {
+        const pr = cur.getBoundingClientRect();
+        if (pr.width < 40 || pr.height < 40) {
+          return true;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+
   let hasVisibleVisual = false;
   let hasDrawnVisual = false;
+  const collapsedCanvases = [];
 
   for (const canvas of canvases) {
     const rect = canvas.getBoundingClientRect();
+    const visible = isVisibleInLayout(canvas);
+    if (
+      visible &&
+      (rect.width < 40 ||
+        rect.height < 40 ||
+        canvas.width === 0 ||
+        canvas.height === 0 ||
+        isClippedByTinyOverflowAncestor(canvas))
+    ) {
+      collapsedCanvases.push(canvas.id || canvas.className || 'viewport-canvas');
+    }
     if (rect.width >= 40 && rect.height >= 40 && canvas.width > 0 && canvas.height > 0) {
       hasVisibleVisual = true;
       const ctx = canvas.getContext('2d');
@@ -93,11 +141,13 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
   return {
     missingGlobals,
     hasRawDoubleDollar,
+    hasRawInlineDollarLatex,
     hasInvalidNumbers,
     katexNodes,
     katexErrors,
     canvasCount: canvases.length,
     svgCount: svgs.length,
+    collapsedCanvases,
     hasVisibleVisual,
     hasDrawnVisual,
   };
@@ -133,6 +183,16 @@ def _launch_browser(playwright_obj):
         raise
 
 
+def _format_page_error(err: Exception) -> str:
+    """Include concise JS stack trace frames so Stage 2 repair knows which function threw."""
+    stack = getattr(err, "stack", None)
+    if stack:
+        lines = [line.strip() for line in str(stack).splitlines()[:3] if line.strip()]
+        if lines:
+            return " | ".join(lines)
+    return str(err)
+
+
 def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: int) -> ValidationResult:
     from playwright.sync_api import sync_playwright
 
@@ -149,7 +209,7 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
         browser = _launch_browser(p)
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 800})
-            page.on("pageerror", lambda err: page_errors.append(str(err)))
+            page.on("pageerror", lambda err: page_errors.append(_format_page_error(err)))
             page.on(
                 "console",
                 lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
@@ -165,9 +225,9 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
             browser.close()
 
     errors: list[str] = []
-    for err in page_errors:
+    for err in dict.fromkeys(page_errors):
         errors.append(f"Uncaught pageerror: {err}")
-    for err in console_errors:
+    for err in dict.fromkeys(console_errors):
         errors.append(f"console.error: {err}")
 
     missing_globals: list[str] = dom["missingGlobals"]
@@ -180,10 +240,21 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
     if "katex" in declared_libraries:
         if dom["hasRawDoubleDollar"]:
             errors.append("KaTeX did not render all math: raw '$$' found in page text.")
+        if dom.get("hasRawInlineDollarLatex"):
+            errors.append(
+                "Raw inline '$...$' LaTeX leaked into visible UI text (e.g. '$m$' or '$\\lambda$'). "
+                "Replace every '$symbol$' in labels, HUD, headers, and chart titles with plain text/Unicode like '(m)' or '(λ)'."
+            )
         if dom["katexErrors"] > 0:
             errors.append(f"KaTeX reported {dom['katexErrors']} formula syntax error(s).")
         if dom["katexNodes"] == 0:
             errors.append("KaTeX was declared but no rendered .katex elements were found in DOM.")
+
+    if dom.get("collapsedCanvases"):
+        errors.append(
+            "Visible simulation canvas collapsed to zero/tiny size: "
+            f"{', '.join(dom['collapsedCanvases'])}. Ensure its container has CSS `flex-shrink: 0; min-height: 460px;`."
+        )
 
     if not dom["hasVisibleVisual"]:
         errors.append("No visible simulation canvas or SVG (>= 40x40 px) found.")

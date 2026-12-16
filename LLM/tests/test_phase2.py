@@ -87,10 +87,21 @@ class Phase2Tests(unittest.TestCase):
             extract_raw_html("<html><body>Missing doctype</body></html>")
 
     def test_stage2_prompt_omits_sim_helpers_docs(self) -> None:
-        prompt = build_stage2_system_prompt(["katex"])
+        prompt = build_stage2_system_prompt(["threejs", "chartjs", "katex"])
         self.assertNotIn("setupCanvas", prompt)
         self.assertNotIn("SimHelpers", prompt)
-        self.assertIn("ResizeObserver", prompt)
+        self.assertIn("OrbitControls", prompt)
+        self.assertIn("pure CSS3", prompt)
+
+    def test_threejs_injects_orbitcontrols_and_allows_both_cdn_hosts(self) -> None:
+        final_html, chosen = inject_security_and_libraries(
+            "<!DOCTYPE html><html><head></head><body><div id='c'></div></body></html>",
+            ["threejs", "chartjs", "katex"],
+        )
+        self.assertEqual(chosen, ["threejs", "chartjs", "katex"])
+        self.assertIn("OrbitControls.js", final_html)
+        self.assertIn("https://cdnjs.cloudflare.com", final_html)
+        self.assertIn("https://cdn.jsdelivr.net", final_html)
 
     def test_stage2_retries_on_bad_html_and_populates_metadata_from_brief(self) -> None:
         brief = KnowledgeBrief.model_validate(_valid_brief_dict())

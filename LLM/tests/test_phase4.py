@@ -92,20 +92,16 @@ class Phase4Tests(unittest.TestCase):
             hits = retrieve_closest_examples("optics refraction snell", k=2, examples_dir=tmp)
             self.assertEqual(hits[0].filename, "snells_law.json")
 
-    def test_stage1_and_stage2_include_retrieved_examples_in_prompts(self) -> None:
+    def test_stage1_and_stage2_prompt_flow_without_external_examples(self) -> None:
         fake = FakeLLMClient([json.dumps(_valid_brief_dict()), _valid_stage2_html()])
         s1 = run_stage1("pendulum oscillation", client=fake)
-        self.assertIn("Reference examples", fake.calls[0]["messages"][0]["content"])
+        self.assertIn("===BRIEF_JSON===", fake.calls[0]["system"])
+        self.assertIn("===DETAILED_PROMPT===", fake.calls[0]["system"])
 
-        from LLM.retrieval import retrieve_stage2_examples
-
-        ex2 = retrieve_stage2_examples("pendulum oscillation", k=3)
-        self.assertEqual(len(ex2), 3)
-        run_stage2(brief=s1.brief, client=fake, examples=ex2)
+        run_stage2(brief=s1.brief, client=fake)
         stage2_prompt = fake.calls[1]["messages"][0]["content"]
-        # Stage 2 injects ONLY the single closest reference lab's unescaped raw HTML.
-        self.assertIn("Reference HTML simulation (Simple Pendulum)", stage2_prompt)
-        self.assertIn("Simple Pendulum Lab (RK4 Nonlinear Solver)", stage2_prompt)
+        # Stage 2 consumes Stage 1's detailed_prompt directly with zero external example HTML.
+        self.assertIn("# Build a Complete Simple Pendulum Simulator", stage2_prompt)
         self.assertNotIn("Projectile Motion Lab", stage2_prompt)
         self.assertNotIn("Acid-Base Titration Lab", stage2_prompt)
 
@@ -173,6 +169,40 @@ class Phase4Tests(unittest.TestCase):
 
         self.assertEqual(out, '{"ok": true}')
         self.assertEqual(calls, ["gemma-4-31b-it", "gemma-4-31b-it", "gemma-4-26b-a4b-it"])
+
+    def test_gemini_client_sets_high_thinking_config(self) -> None:
+        from LLM.client import GemmaClient
+
+        seen_configs = []
+
+        class FakeModels:
+            def generate_content(self, *, model, contents, config):
+                seen_configs.append((model, getattr(config, "thinking_config", None)))
+                return type("Resp", (), {"text": "ok"})()
+
+        gemini_client = GemmaClient(
+            api_key="test-key",
+            model="gemini-3.5-flash-lite",
+            fallback_models=(),
+            thinking_level="HIGH",
+        )
+        gemini_client._client = type("FakeGenAI", (), {"models": FakeModels()})()
+        gemini_client.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
+
+        gemma_client = GemmaClient(
+            api_key="test-key",
+            model="gemma-4-31b-it",
+            fallback_models=(),
+            thinking_level="HIGH",
+        )
+        gemma_client._client = type("FakeGenAI", (), {"models": FakeModels()})()
+        gemma_client.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
+
+        self.assertEqual(seen_configs[0][0], "gemini-3.5-flash-lite")
+        self.assertIsNotNone(seen_configs[0][1])
+        self.assertEqual(str(seen_configs[0][1].thinking_level).split(".")[-1].upper(), "HIGH")
+        self.assertEqual(seen_configs[1][0], "gemma-4-31b-it")
+        self.assertIsNone(seen_configs[1][1])
 
 
 if __name__ == "__main__":
