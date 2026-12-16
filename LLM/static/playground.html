@@ -291,6 +291,8 @@
 
         <div id="panelBrief" class="panel" role="tabpanel" aria-labelledby="tabBrief" hidden>
           <div id="briefSummary" class="brief-grid"></div>
+          <h3 style="margin-top:1rem;">Generated Stage 2 Prompt</h3>
+          <pre id="briefPrompt" style="white-space:pre-wrap;">Run Research or Build Simulation to inspect the generated specification prompt.</pre>
           <h3 style="margin-top:1rem;">Raw Stage 1 JSON</h3>
           <pre id="briefRaw">Run Research or Build Simulation to inspect the Stage 1 knowledge brief.</pre>
         </div>
@@ -317,6 +319,7 @@
     const simLibs = document.getElementById('simLibs');
     const downloadBtn = document.getElementById('downloadBtn');
     const briefSummary = document.getElementById('briefSummary');
+    const briefPrompt = document.getElementById('briefPrompt');
     const briefRaw = document.getElementById('briefRaw');
     const logsPre = document.getElementById('logsPre');
     const htmlPre = document.getElementById('htmlPre');
@@ -395,6 +398,7 @@
         `Animation: ${brief.visualization.main_animation}`,
         `Libraries: ${(brief.recommended_libraries || []).join(', ')}`,
       ]);
+      briefPrompt.textContent = brief.detailed_prompt || '(none generated)';
       briefRaw.textContent = JSON.stringify(brief, null, 2);
     }
 

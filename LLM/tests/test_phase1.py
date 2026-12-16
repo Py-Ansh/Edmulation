@@ -74,6 +74,13 @@ def _valid_brief_dict() -> dict:
             "parameter_range_notes": "Length 0.2-3.0 m covers fast to slow swings cleanly.",
         },
         "recommended_libraries": ["chartjs", "katex", "unknown_lib"],
+        "detailed_prompt": (
+            "# Build a Complete Simple Pendulum Simulator — Single HTML File\n\n"
+            "## 1. Website UI and Theme\n"
+            "- Near-black background #050505, translucent glass panels rgba(255,255,255,0.045).\n"
+            "- Include 3D View, isolated 2D View, 4 synchronized Chart.js graphs, KaTeX equations, "
+            "live telemetry without unwanted $ characters, presets, comparison mode, and fixed-dt RK4 integration."
+        ),
     }
 
 
@@ -132,6 +139,23 @@ class Phase1Tests(unittest.TestCase):
             self.assertEqual(len(data["brief"]["parameters"]), 2)
         finally:
             app.dependency_overrides.clear()
+
+    def test_stage1_parses_delimited_brief_and_detailed_prompt_with_retry(self) -> None:
+        brief_only = _valid_brief_dict()
+        brief_only["detailed_prompt"] = ""
+        full_delimited = (
+            "===BRIEF_JSON===\n"
+            f"{json.dumps({k: v for k, v in _valid_brief_dict().items() if k != 'detailed_prompt'})}\n"
+            "===DETAILED_PROMPT===\n"
+            "```markdown\n"
+            f"{_valid_brief_dict()['detailed_prompt']}\n"
+            "```"
+        )
+        fake = FakeLLMClient([json.dumps(brief_only), full_delimited])
+        res = run_stage1("simple pendulum", client=fake)
+        self.assertEqual(res.attempts, 2)
+        self.assertIn("# Build a Complete Simple Pendulum Simulator", res.brief.detailed_prompt)
+        self.assertIn("detailed_prompt", fake.calls[1]["messages"][-1]["content"])
 
 
 if __name__ == "__main__":

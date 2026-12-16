@@ -69,6 +69,26 @@ class Phase3Tests(unittest.TestCase):
         self.assertIn("$$", joined)
         self.assertIn("blank", joined.lower())
 
+    def test_playwright_catches_collapsed_zero_height_canvas(self) -> None:
+        flex_collapsed = """<!DOCTYPE html><html><head><style>
+          .col { display: flex; flex-direction: column; height: 200px; }
+          .viewport { width: 100%; height: 0; overflow: hidden; }
+          .spacer { flex: 0 0 220px; }
+        </style></head><body>
+          <div class="col">
+            <div class="viewport"><canvas id="main3d"></canvas></div>
+            <div class="spacer"><canvas id="chart1" width="300" height="180"></canvas></div>
+          </div>
+          <script>
+            const c = document.getElementById('chart1').getContext('2d');
+            c.fillStyle = '#38bdf8'; c.fillRect(10, 10, 120, 120);
+          </script>
+        </body></html>"""
+        html, _ = inject_security_and_libraries(flex_collapsed, [])
+        res = self.validator.validate(html, [])
+        self.assertFalse(res.ok)
+        self.assertIn("collapsed", "\n".join(res.errors).lower())
+
     def test_playwright_catches_csp_blocked_fetch(self) -> None:
         net_body = """<!DOCTYPE html><html><head></head><body>
           <canvas id="sim" width="300" height="200"></canvas>

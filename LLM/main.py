@@ -11,7 +11,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 from .client import GemmaClient, LLMClientError, TextGenerator
 from .config import get_settings
 from .research.stage1 import Stage1ValidationError, run_stage1
-from .retrieval import retrieve_stage2_examples
 from .schemas import (
     AttemptLog,
     GenerateRequest,
@@ -102,11 +101,9 @@ def generate_simulation(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     try:
-        stage2_examples = retrieve_stage2_examples(request.topic, k=1)
         stage2_result = run_stage2(
             brief=stage1_result.brief,
             client=client,
-            examples=stage2_examples,
             validator=validator,
             max_attempts=3,
         )
