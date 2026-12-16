@@ -11,6 +11,27 @@ import api from "@/lib/api";
 
 const AuthContext = createContext(null);
 
+let refreshPromise = null;
+
+function requestRefreshToken() {
+  if (!refreshPromise) {
+    refreshPromise = api
+      .post("/auth/refresh")
+      .then(({ data }) => {
+        if (!data.accessToken) {
+          throw new Error("Access token missing from refresh response");
+        }
+
+        return data.accessToken;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [accessToken, setAccessToken] = useState(null);
@@ -18,12 +39,12 @@ export function AuthProvider({ children }) {
 
   async function refreshAccessToken() {
     try {
-      const { data } = await api.post("/auth/refresh");
+      const token = await requestRefreshToken();
 
-      setAccessToken(data.accessToken);
+      setAccessToken(token);
 
-      return data.accessToken;
-    } catch {
+      return token;
+    } catch (error) {
       setAccessToken(null);
       setUser(null);
 
@@ -66,13 +87,21 @@ export function AuthProvider({ children }) {
   }
 
   async function fetchUser(token) {
+    const currentToken = token || accessToken;
+
+    if (!currentToken) {
+      throw new Error("Access token is missing");
+    }
+
     const { data } = await api.get("/auth/me", {
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${currentToken}`,
       },
     });
 
     setUser(data.user);
+
+    return data.user;
   }
 
   useEffect(() => {
@@ -80,28 +109,30 @@ export function AuthProvider({ children }) {
 
     async function initializeAuth() {
       try {
-        const { data } = await api.post("/auth/refresh");
+        const token = await requestRefreshToken();
 
         if (!active) return;
 
-        setAccessToken(data.accessToken);
+        setAccessToken(token);
 
-        const userResponse = await api.get("/auth/me", {
+        const { data } = await api.get("/auth/me", {
           headers: {
-            Authorization: `Bearer ${data.accessToken}`,
+            Authorization: `Bearer ${token}`,
           },
         });
 
         if (active) {
-          setUser(userResponse.data.user);
+          setUser(data.user);
         }
-      } catch {
+      } catch (error) {
         if (active) {
           setUser(null);
           setAccessToken(null);
         }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     }
 

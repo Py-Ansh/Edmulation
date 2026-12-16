@@ -47,7 +47,7 @@ export default function RegisterPage() {
         <div className="mt-10">
           <h1 className="text-3xl font-semibold">Create an account</h1>
           <p className="mt-2 text-sm text-neutral-400">
-            Start exploring interactive simulations.
+            Start exploring interactive simulations
           </p>
         </div>
 
@@ -61,6 +61,7 @@ export default function RegisterPage() {
               type="text"
               value={form.name}
               onChange={handleChange}
+              autoComplete="username"
               placeholder="Your name"
               required
               maxLength={60}
@@ -76,6 +77,7 @@ export default function RegisterPage() {
               name="email"
               type="email"
               value={form.email}
+              autoComplete="new-email"
               onChange={handleChange}
               placeholder="you@example.com"
               required
@@ -91,6 +93,7 @@ export default function RegisterPage() {
               name="password"
               type="password"
               value={form.password}
+              autoComplete="new-password"
               onChange={handleChange}
               placeholder="Create a password"
               minLength={8}

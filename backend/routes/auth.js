@@ -15,10 +15,10 @@ const REFRESH_COOKIE = "edmulation.refresh";
 
 const REFRESH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  secure: false,
   sameSite: "lax",
   path: "/",
-  maxAge: REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
+  maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
 function hashToken(token) {

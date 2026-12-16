@@ -1,115 +1,421 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark;
-
-  --background: #09090b;
-  --foreground: #f4f4f5;
-  --surface: #18181b;
-  --border: #27272a;
-  --muted: #a1a1aa;
-  --accent: #a78bfa;
+  --background: #050507;
+  --foreground: #f3f1ed;
+  --muted: #92909a;
+  --accent: #a855f7;
 }
 
-.light {
-  color-scheme: light;
-
-  --background: #ffffff;
-  --foreground: #171717;
-  --surface: #f8fafc;
-  --border: #e5e7eb;
-  --muted: #6b7280;
-  --accent: #7c3aed;
-}
-
-.dark {
-  color-scheme: dark;
-
-  --background: #09090b;
-  --foreground: #f4f4f5;
-  --surface: #18181b;
-  --border: #27272a;
-  --muted: #a1a1aa;
-  --accent: #a78bfa;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-surface: var(--surface);
-  --color-border: var(--border);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html,
 body {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: var(--background);
+}
+
+body {
+  width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-.particles-background,
-.particles-canvas,
-#tsparticles {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  z-index: 1 !important;
-  background: transparent !important;
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.landing {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  background: #050507;
+}
+
+.wire-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0.75;
+
+  transform: perspective(700px) rotateX(15deg) scale(1.3);
+  transform-origin: center top;
+
+  mask-image: radial-gradient(ellipse at center,
+      black 20%,
+      rgba(0, 0, 0, 0.8) 55%,
+      transparent 100%);
+}
+
+.wire-grid::before {
+  content: "";
+  position: absolute;
+  inset: -100% 0;
+
+  background-image:
+    linear-gradient(rgba(190, 175, 220, 0.32) 1px,
+      transparent 1px),
+    linear-gradient(90deg,
+      rgba(190, 175, 220, 0.32) 1px,
+      transparent 1px);
+
+  background-size: 55px 55px;
+  background-position: 0 0, 0 0;
+
+  animation: grid-flow 1.5s linear infinite !important;
+}
+
+@keyframes grid-flow {
+  from {
+    background-position: 0 0, 0 0;
+  }
+
+  to {
+    background-position: 0 55px, 0 55px;
+  }
+}
+
+.grid-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+
+  background: radial-gradient(ellipse at center,
+      transparent 20%,
+      rgba(5, 5, 7, 0.15) 65%,
+      #050507 110%);
+}
+
+.ambient-glow {
+  position: absolute;
+  z-index: 2;
+  width: 650px;
+  height: 650px;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(101, 42, 190, 0.18);
+  filter: blur(120px);
   pointer-events: none;
 }
 
-#tsparticles canvas {
-  background: transparent !important;
+.crystal-container {
+  position: absolute;
+  z-index: 2;
+  width: min(85vw, 1000px);
+  height: min(85vw, 850px);
+  left: 50%;
+  top: 47%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
-/* Content layer */
-.app-shell {
+.crystal-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.crystal-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-header {
+  position: absolute;
+  top: 30px;
+  left: 4%;
+  right: 4%;
+  z-index: 5;
+
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  font-size: 23px;
+  font-weight: 900;
+  letter-spacing: -1.5px;
+}
+
+.logo span {
+  color: #b77aff;
+}
+
+.header-caption {
+  color: #aaa5b1;
+  font-size: 9px;
+  letter-spacing: 2px;
+}
+
+.hero {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  text-align: center;
+  padding: 130px 3% 120px;
+}
+
+.hero-kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #c0bac9;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  margin-bottom: 32px;
+}
+
+.kicker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b46bff;
+  box-shadow: 0 0 14px #a855f7;
+}
+
+.main-title {
+  width: 100%;
+  color: #f2f0eb;
+  font-size: clamp(65px, 12.3vw, 190px);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.09em;
+  white-space: nowrap;
+  text-align: center;
+  text-shadow: 0 5px 45px rgba(0, 0, 0, 0.5);
+}
+
+.main-tagline {
+  margin-top: 18px;
+  font-size: clamp(28px, 5vw, 66px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  color: #f2f0eb;
+}
+
+.main-tagline span {
+  color: transparent;
+  -webkit-text-stroke: 1px #c18af8;
+}
+
+.hero-description {
+  max-width: 550px;
+  margin-top: 25px;
+  color: #c0bbc7;
+  font-size: 15px;
+  line-height: 1.9;
+  text-shadow: 0 2px 15px #050507;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 35px;
+}
+
+.primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 35px;
+  padding: 16px 23px;
+  background: #f2f0eb;
+  color: #09070c;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  transition: all 0.3s ease;
+}
+
+.primary-button span {
+  font-size: 17px;
+}
+
+.hero-note {
+  font-size: 9px;
+  color: #99939f;
+  letter-spacing: 2px;
+}
+
+.discover-section {
   position: relative;
   z-index: 2;
-  min-height: 100vh;
+  min-height: 90vh;
+  padding: 120px 9%;
+
+  background:
+    radial-gradient(ellipse at 80% 50%,
+      #241333 0%,
+      transparent 45%),
+    #08070b;
+
+  border-top: 1px solid #29232f;
 }
 
-/* Animations */
-@keyframes blueFloat {
-  from {
-    transform: translate(0, 0) scale(1);
+.discover-label {
+  color: #a49daa;
+  font-size: 10px;
+  letter-spacing: 2px;
+  display: flex;
+  gap: 15px;
+}
+
+.discover-label span {
+  color: #c084fc;
+}
+
+.discover-section h2 {
+  margin-top: 100px;
+  font-size: clamp(70px, 11vw, 150px);
+  font-weight: 900;
+  letter-spacing: -0.09em;
+  line-height: 0.9;
+}
+
+.discover-section h2 span {
+  color: transparent;
+  -webkit-text-stroke: 1px #bd87f2;
+}
+
+.discover-section p {
+  max-width: 450px;
+  margin-top: 45px;
+  color: #aaa4b1;
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+header.fixed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 9999;
+}
+
+header.fixed nav {
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  .hero-header {
+    top: 25px;
+    left: 6%;
+    right: 6%;
   }
 
-  to {
-    transform: translate(130px, 100px) scale(1.2);
+  .logo {
+    font-size: 19px;
+  }
+
+  .header-caption {
+    font-size: 7px;
+    letter-spacing: 1px;
+  }
+
+  .hero {
+    padding: 120px 5% 130px;
+  }
+
+  .hero-kicker {
+    font-size: 8px;
+    letter-spacing: 1px;
+    margin-bottom: 28px;
+  }
+
+  .main-title {
+    font-size: 12.3vw;
+    letter-spacing: -0.085em;
+  }
+
+  .main-tagline {
+    font-size: 8vw;
+  }
+
+  .hero-description {
+    max-width: 420px;
+    font-size: 13px;
+    padding: 0 10px;
+  }
+
+  .crystal-container {
+    width: 115vw;
+    height: 115vw;
+    top: 43%;
+    opacity: 0.8;
+  }
+
+  .hero-footer {
+    left: 6%;
+    right: 6%;
+    font-size: 7px;
+    letter-spacing: 0.5px;
+  }
+
+  .hero-footer span:nth-child(2) {
+    display: none;
+  }
+
+  .discover-section {
+    padding: 100px 6%;
+  }
+
+  .discover-section h2 {
+    margin-top: 75px;
+    font-size: 13vw;
+  }
+
+  .discover-section p {
+    font-size: 13px;
   }
 }
 
-@keyframes redFloat {
-  from {
-    transform: translate(0, 0) scale(1);
+@media (max-width: 400px) {
+  .main-title {
+    font-size: 11.8vw;
   }
 
-  to {
-    transform: translate(-120px, -100px) scale(1.2);
-  }
-}
-
-@keyframes cyanFloat {
-  from {
-    transform: translate(-50px, 30px) scale(0.9);
+  .hero-description {
+    font-size: 12px;
   }
 
-  to {
-    transform: translate(80px, -70px) scale(1.2);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ambient-glow::before,
-  .ambient-glow::after,
-  .glow-extra {
-    animation: none;
+  .header-caption {
+    max-width: 110px;
+    text-align: right;
   }
 }

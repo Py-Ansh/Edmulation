@@ -46,7 +46,7 @@ export default function LoginPage() {
         <div className="mt-10">
           <h1 className="text-3xl font-semibold">Welcome back</h1>
           <p className="mt-2 text-sm text-neutral-400">
-            Sign in to continue exploring.
+            Sign in to continue exploring
           </p>
         </div>
 
@@ -59,6 +59,7 @@ export default function LoginPage() {
               name="email"
               type="email"
               value={form.email}
+              autoComplete="current-email"
               onChange={handleChange}
               placeholder="you@example.com"
               required
@@ -75,6 +76,7 @@ export default function LoginPage() {
               type="password"
               value={form.password}
               onChange={handleChange}
+              autoComplete="current-password"
               placeholder="Your password"
               required
               className="w-full rounded-lg border border-neutral-800 bg-neutral-950 px-4 py-3 text-sm outline-none transition focus:border-blue-500"

@@ -14,10 +14,7 @@ export default function RootLayout({ children }) {
       <body>
         <AuthProvider>
           <Navbar />
-          <ParticleBackground />
-          <main className="app-shell">
-            {children}
-          </main>
+          {children}
         </AuthProvider>
       </body>
     </html>

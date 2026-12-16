@@ -18,10 +18,9 @@ export default function Navbar() {
   ];
 
   return (
-    <header className="fixed top-0 z-50 w-full">
-      <nav className="mx-auto flex h-[60px] max-w-[1440px] items-center justify-between border-b border-white/[0.08] bg-[#080808]/85 px-6 backdrop-blur-xl lg:px-12">
+    <header className="fixed top-0 z-50 w-full border-b border-white/[0.08]">
+      <nav className="mx-auto flex h-[60px] items-center justify-between border-b border-white/[0.08] bg-[#080808]/85 px-6 backdrop-blur-xl lg:px-12">
 
-        {/* Brand */}
         <Link
           href="/"
           className="text-[23px] font-semibold tracking-[-1.2px] text-white"
@@ -40,6 +39,15 @@ export default function Navbar() {
             </Link>
           ))}
         </div>
+
+        {loading ? (
+          <>
+          <div className="hidden items-center gap-6 md:flex">
+            <div className="h-5 w-20 animate-pulse rounded-md bg-zinc-700"></div>
+            <div className="h-5 w-20 animate-pulse rounded-md bg-zinc-700"></div>
+          </div>
+          </>
+        ) : (<>
 
         {user ? (
           <div className="hidden items-center gap-6 md:flex">
@@ -67,15 +75,15 @@ export default function Navbar() {
 
             <Link
               href="/register"
-              className="group flex items-center gap-2 rounded-md bg-white px-5 py-[11px] text-[13px] font-semibold text-black transition hover:bg-zinc-200"
+              className="group flex items-center gap-2 rounded-md bg-white px-5 py-[11px] text-[13px] font-semibold !text-black transition hover:bg-zinc-200"
             >
               Get started
               <FaArrowUpRightFromSquare className="text-[10px] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </Link>
           </div>
         )}
+        </>)}
 
-        {/* Mobile toggle */}
         <button
           onClick={() => setMenuOpen(!menuOpen)}
           className="flex h-10 w-10 items-center justify-center rounded-md text-zinc-300 transition hover:bg-white/5 hover:text-white md:hidden"
@@ -89,7 +97,6 @@ export default function Navbar() {
         </button>
       </nav>
 
-      {/* Mobile menu */}
       {menuOpen && (
         <div className="border-b border-white/10 bg-[#080808] px-6 py-6 md:hidden">
           <div className="flex flex-col gap-6">

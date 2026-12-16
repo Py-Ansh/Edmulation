@@ -7,7 +7,7 @@ async function isAuthenticated(req, res, next) {
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
-        message: "Authentication required.",
+        message: "Authentication required",
       });
     }
 
@@ -23,7 +23,7 @@ async function isAuthenticated(req, res, next) {
 
     if (!user) {
       return res.status(401).json({
-        message: "User not found.",
+        message: "User not found",
       });
     }
 
@@ -38,7 +38,7 @@ async function isAuthenticated(req, res, next) {
     next();
   } catch (error) {
     return res.status(401).json({
-      message: "Invalid or expired access token.",
+      message: "Invalid or expired access token",
     });
   }
 }
