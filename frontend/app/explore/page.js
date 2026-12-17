@@ -1,0 +1,545 @@
+
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+
+import {
+    FiArrowRight,
+    FiArrowUpRight,
+    FiArrowUp,
+    FiSearch,
+    FiSliders,
+    FiChevronDown,
+    FiChevronLeft,
+    FiChevronRight,
+    FiClock,
+    FiLayers,
+    FiPlus,
+    FiZap,
+} from "react-icons/fi";
+
+import simulationAPI from "@/lib/simulation";
+
+const LIMIT = 12;
+
+const categories = [
+    { label: "All simulations", value: "all" },
+    { label: "Physics", value: "physics" },
+    { label: "Chemistry", value: "chemistry" },
+    { label: "Biology", value: "biology" },
+    { label: "Mathematics", value: "mathematics" },
+    { label: "Other", value: "other" },
+];
+
+const sortOptions = [
+    { label: "Newest first", value: "newest" },
+    { label: "Oldest first", value: "oldest" },
+    { label: "Name: A to Z", value: "nameAsc" },
+    { label: "Name: Z to A", value: "nameDesc" },
+];
+
+const cardGradients = [
+    "from-indigo-300 via-violet-300 to-purple-400",
+    "from-emerald-200 via-lime-200 to-green-300",
+    "from-sky-200 via-cyan-200 to-blue-300",
+    "from-orange-200 via-amber-200 to-yellow-300",
+    "from-pink-200 via-rose-200 to-red-300",
+    "from-violet-200 via-fuchsia-200 to-pink-300",
+    "from-teal-200 via-emerald-200 to-green-300",
+    "from-blue-200 via-indigo-200 to-violet-300",
+];
+
+function CreatorAvatar({ creator }) {
+    const [imageError, setImageError] = useState(false);
+
+    const name = creator?.name || "Creator";
+    const avatar = creator?.avatar;
+
+    const initials = name
+        .split(" ")
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0])
+        .join("")
+        .toUpperCase();
+
+    return (
+        <div className="flex items-center gap-2.5 min-w-0">
+            {avatar && !imageError ? (
+                <img
+                    src={avatar}
+                    alt={name}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => setImageError(true)}
+                    className="w-8 h-8 rounded-full object-cover border border-white/10 shrink-0"
+                />
+            ) : (
+                <div className="w-8 h-8 rounded-full bg-indigo-500/20 border border-indigo-400/20 flex items-center justify-center text-[11px] font-semibold text-indigo-300 shrink-0">
+                    {initials || "C"}
+                </div>
+            )}
+
+            <span className="text-sm text-zinc-400 truncate">{name}</span>
+        </div>
+    );
+}
+
+function formatDate(date) {
+    if (!date) return "";
+
+    return new Date(date).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    });
+}
+
+function SimulationCard({ simulation }) {
+    const creator =
+        simulation.userId ||
+        simulation.creator ||
+        {};
+
+    return (
+        <Link
+            href={`/simulation/${simulation.slug}`}
+            className="group block min-w-0"
+        >
+            <div className="min-h-[220px] flex flex-col justify-between rounded-xl bg-[#111113] border border-zinc-800 p-5 transition-colors duration-200 hover:border-zinc-600">
+
+                <div className="flex items-center justify-between">
+                    <span className="text-xs text-zinc-500 capitalize">
+                        {simulation.category || "Other"}
+                    </span>
+
+                    <FiArrowUpRight
+                        size={17}
+                        className="text-zinc-600 group-hover:text-zinc-300"
+                    />
+                </div>
+
+                <div className="mt-8">
+                    <h3 className="text-lg font-medium text-zinc-200 leading-snug line-clamp-2 group-hover:text-white">
+                        {simulation.name}
+                    </h3>
+
+                    {simulation.description && (
+                        <p className="mt-2 text-sm text-zinc-500 leading-relaxed line-clamp-2">
+                            {simulation.description}
+                        </p>
+                    )}
+                </div>
+
+                <div className="flex items-center justify-between gap-3 mt-6 pt-4 border-t border-zinc-800/80">
+                    <CreatorAvatar creator={creator} />
+
+                    <span className="text-xs text-zinc-600 shrink-0 flex items-center gap-1.5">
+                        <FiClock size={12} />
+                        {formatDate(
+                            simulation.publishedAt || simulation.createdAt
+                        )}
+                    </span>
+                </div>
+            </div>
+        </Link>
+    );
+}
+
+function SimulationCardSkeleton() {
+    return (
+        <div>
+            <div className="h-[210px] sm:h-[220px] rounded-xl bg-[#111113] border border-zinc-800 p-5 animate-pulse">
+                <div className="h-3 w-16 rounded bg-zinc-800" />
+                <div className="mt-24 space-y-3">
+                    <div className="h-5 w-3/4 rounded bg-zinc-800" />
+                    <div className="h-3 w-full rounded bg-zinc-800" />
+                    <div className="h-3 w-2/3 rounded bg-zinc-800" />
+                </div>
+            </div>
+
+            <div className="flex items-center gap-3 mt-3 px-1">
+                <div className="w-8 h-8 rounded-full bg-zinc-800 animate-pulse" />
+                <div className="h-3 w-24 rounded bg-zinc-800 animate-pulse" />
+            </div>
+        </div>
+    );
+}
+
+export default function DiscoverPage() {
+    const [simulations, setSimulations] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const [searchInput, setSearchInput] = useState("");
+    const [search, setSearch] = useState("");
+    const [category, setCategory] = useState("all");
+    const [sort, setSort] = useState("newest");
+
+    const [page, setPage] = useState(1);
+    const [pagination, setPagination] = useState({
+        total: 0,
+        totalPages: 1,
+        hasMore: false,
+    });
+
+    const [generationPrompt, setGenerationPrompt] = useState("");
+    const [generationMessage, setGenerationMessage] = useState("");
+    const [generating, setGenerating] = useState(false);
+
+    const requestId = useRef(0);
+
+    // Debounce search
+    useEffect(() => {
+        const timeout = setTimeout(() => {
+            setSearch(searchInput.trim());
+            setPage(1);
+        }, 350);
+
+        return () => clearTimeout(timeout);
+    }, [searchInput]);
+
+    // Fetch public simulations
+    const fetchSimulations = useCallback(async () => {
+        const currentRequest = ++requestId.current;
+
+        setLoading(true);
+        setError("");
+
+        try {
+            const response = await simulationAPI.getAll({
+                page,
+                limit: LIMIT,
+                search,
+                category: category === "all" ? "" : category,
+                sort,
+            });
+
+            if (currentRequest !== requestId.current) return;
+
+            setSimulations(response.simulations || []);
+            setPagination(
+                response.pagination || {
+                    total: 0,
+                    totalPages: 1,
+                    hasMore: false,
+                }
+            );
+        } catch (err) {
+            if (currentRequest !== requestId.current) return;
+
+            console.error("Discover fetch error:", err);
+            setError(
+                err.response?.data?.message ||
+                "Unable to load simulations. Please try again."
+            );
+        } finally {
+            if (currentRequest === requestId.current) {
+                setLoading(false);
+            }
+        }
+    }, [page, search, category, sort]);
+
+    useEffect(() => {
+        fetchSimulations();
+
+        return () => {
+            requestId.current++;
+        };
+    }, [fetchSimulations]);
+
+    const handleGenerateSimulation = async (e) => {
+        e.preventDefault();
+
+        const prompt = generationPrompt.trim();
+
+        if (!prompt || generating) return;
+
+        setGenerating(true);
+        setGenerationMessage("");
+
+        try {
+            /*
+             * AI GENERATION API WILL BE CONNECTED HERE.
+             *
+             * Example:
+             *
+             * const response = await fetch("YOUR_API_ENDPOINT", {
+             *     method: "POST",
+             *     headers: {
+             *         "Content-Type": "application/json",
+             *         Authorization: `Bearer ${accessToken}`,
+             *     },
+             *     body: JSON.stringify({ prompt }),
+             * });
+             *
+             * const data = await response.json();
+             */
+
+            setGenerationMessage(
+                "AI simulation generation will be available once the API is connected."
+            );
+        } catch (err) {
+            console.error("Generation error:", err);
+            setGenerationMessage(
+                "Something went wrong. Please try again."
+            );
+        } finally {
+            setGenerating(false);
+        }
+    };
+
+    const clearFilters = () => {
+        setSearchInput("");
+        setSearch("");
+        setCategory("all");
+        setSort("newest");
+        setPage(1);
+    };
+
+    return (
+        <main className="min-h-screen bg-[#09090b] text-white">
+            <div className="max-w-[1400px] mx-auto px-5 sm:px-8 lg:px-12 py-12 sm:py-16">
+                <section className="relative mb-16 sm:mb-20">
+                    <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-indigo-600/15 blur-[120px] rounded-full pointer-events-none" />
+
+                    <div className="relative max-w-3xl mx-auto text-center mt-16">
+
+                        <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-semibold tracking-tight leading-tight">
+                            Can&apos;t find the required simulation?
+                        </h1>
+
+                        <p className="text-zinc-400 text-sm sm:text-base mt-3">
+                            Write a prompt to make a simulation
+                        </p>
+
+                        <form
+                            onSubmit={handleGenerateSimulation}
+                            className="mt-8"
+                        >
+                            <div className="relative rounded-full p-[2px]">
+                                <div className="prompt-border">
+                                    <div className="absolute inset-[2px] rounded-full bg-[#111113]" />
+                                </div>
+
+                                <div className="relative z-10 flex items-center gap-3 p-2 pl-4 sm:pl-5 rounded-full bg-[#111113] border border-zinc-800 focus-within:border-zinc-700 transition-colors">
+                                    <FiPlus
+                                        className="text-zinc-500 shrink-0"
+                                        size={21}
+                                    />
+
+                                    <input
+                                        type="text"
+                                        value={generationPrompt}
+                                        onChange={(e) => {
+                                            setGenerationPrompt(e.target.value);
+                                            setGenerationMessage("");
+                                        }}
+                                        placeholder="Describe the simulation you want to create..."
+                                        className="w-full min-w-0 bg-transparent outline-none text-white placeholder:text-zinc-500 text-sm sm:text-base py-3"
+                                    />
+
+                                    <button
+                                        type="submit"
+                                        disabled={!generationPrompt.trim() || generating}
+                                        className="w-11 h-11 shrink-0 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-colors"
+                                        aria-label="Generate simulation"
+                                    >
+                                        {generating ? (
+                                            <span className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                                        ) : (
+                                            <FiArrowUp size={21} />
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {generationMessage && (
+                                <p className="text-xs text-zinc-400 mt-3">
+                                    {generationMessage}
+                                </p>
+                            )}
+                        </form>
+
+                        <p className="text-[11px] text-zinc-500 mt-4">
+                            Describe a concept, experiment, or real-world phenomenon
+                        </p>
+                    </div>
+                </section>
+
+                <section>
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 mb-8">
+                        <div>
+
+                            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">
+                                Discover simulations
+                            </h2>
+
+                            <p className="text-sm text-zinc-500 mt-2">
+                                Explore interactive experiences created by the community.
+                            </p>
+                        </div>
+
+                        {!loading && (
+                            <span className="text-xs text-zinc-500">
+                                {pagination.total} {pagination.total === 1 ? "simulation" : "simulations"}
+                            </span>
+                        )}
+                    </div>
+
+                    {/* Search and filters */}
+                    <div className="flex flex-col lg:flex-row gap-3 mb-8">
+                        <div className="relative flex-1">
+                            <FiSearch
+                                size={17}
+                                className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"
+                            />
+
+                            <input
+                                type="text"
+                                value={searchInput}
+                                onChange={(e) => setSearchInput(e.target.value)}
+                                placeholder="Search simulations..."
+                                className="w-full h-12 pl-11 pr-4 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-indigo-500/60 transition-colors"
+                            />
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-3">
+                            <div className="relative flex-1 sm:w-48">
+                                <FiSliders
+                                    size={15}
+                                    className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
+                                />
+
+                                <select
+                                    value={category}
+                                    onChange={(e) => {
+                                        setCategory(e.target.value);
+                                        setPage(1);
+                                    }}
+                                    className="appearance-none w-full h-12 pl-10 pr-10 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-zinc-300 outline-none focus:border-indigo-500/60 cursor-pointer"
+                                >
+                                    {categories.map((item) => (
+                                        <option key={item.value} value={item.value}>
+                                            {item.label}
+                                        </option>
+                                    ))}
+                                </select>
+
+                                <FiChevronDown
+                                    size={15}
+                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
+                                />
+                            </div>
+
+                            <div className="relative flex-1 sm:w-48">
+                                <select
+                                    value={sort}
+                                    onChange={(e) => {
+                                        setSort(e.target.value);
+                                        setPage(1);
+                                    }}
+                                    className="appearance-none w-full h-12 px-4 pr-10 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-zinc-300 outline-none focus:border-indigo-500/60 cursor-pointer"
+                                >
+                                    {sortOptions.map((item) => (
+                                        <option key={item.value} value={item.value}>
+                                            {item.label}
+                                        </option>
+                                    ))}
+                                </select>
+
+                                <FiChevronDown
+                                    size={15}
+                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {loading ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-5 gap-y-8">
+                            {Array.from({ length: 8 }).map((_, index) => (
+                                <SimulationCardSkeleton key={index} />
+                            ))}
+                        </div>
+                    ) : error ? (
+                        <div className="py-20 text-center border border-zinc-800 rounded-2xl">
+                            <p className="text-sm text-zinc-400">{error}</p>
+
+                            <button
+                                onClick={fetchSimulations}
+                                className="mt-5 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm font-medium transition-colors"
+                            >
+                                Try again
+                            </button>
+                        </div>
+                    ) : simulations.length === 0 ? (
+                        <div className="py-24 text-center border border-zinc-800 border-dashed rounded-2xl">
+                            <div className="w-12 h-12 mx-auto rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500">
+                                <FiSearch size={20} />
+                            </div>
+
+                            <h3 className="text-lg font-medium mt-5">
+                                No simulations found
+                            </h3>
+
+                            <p className="text-sm text-zinc-500 mt-2 max-w-sm mx-auto">
+                                We couldn&apos;t find any simulations matching your search. Try changing your filters or search terms.
+                            </p>
+
+                            <button
+                                onClick={clearFilters}
+                                className="mt-6 text-sm text-indigo-400 hover:text-indigo-300 transition-colors"
+                            >
+                                Clear filters
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-5 gap-y-9">
+                            {simulations.map((simulation, index) => (
+                                <SimulationCard
+                                    key={simulation._id}
+                                    simulation={simulation}
+                                    index={index}
+                                />
+                            ))}
+                        </div>
+                    )}
+
+                    {!loading && !error && simulations.length > 0 && (
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-12 pt-6 border-t border-zinc-800">
+                            <p className="text-xs text-zinc-500">
+                                Page {page} of {Math.max(pagination.totalPages || 1, 1)}
+                            </p>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                                    disabled={page <= 1}
+                                    className="w-10 h-10 rounded-lg border border-zinc-800 flex items-center justify-center text-zinc-400 hover:bg-zinc-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                    aria-label="Previous page"
+                                >
+                                    <FiChevronLeft size={18} />
+                                </button>
+
+                                <span className="text-sm text-zinc-400 px-2">
+                                    {page}
+                                </span>
+
+                                <button
+                                    onClick={() => setPage((current) => current + 1)}
+                                    disabled={!pagination.hasMore}
+                                    className="w-10 h-10 rounded-lg border border-zinc-800 flex items-center justify-center text-zinc-400 hover:bg-zinc-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                    aria-label="Next page"
+                                >
+                                    <FiChevronRight size={18} />
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </section>
+            </div>
+        </main>
+    );
+}

@@ -1,9 +1,10 @@
+
 "use client";
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
-export default function Crystal() {
+export default function Crystal({ size = 100 }) {
   const mountRef = useRef(null);
 
   useEffect(() => {
@@ -53,6 +54,8 @@ export default function Crystal() {
 
     const crystalGroup = new THREE.Group();
     scene.add(crystalGroup);
+
+    crystalGroup.scale.setScalar(size / 100);
 
     const geometry = new THREE.IcosahedronGeometry(1.65, 1);
 
@@ -203,7 +206,7 @@ export default function Crystal() {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, []);
+  }, [size]);
 
   return <div ref={mountRef} className="crystal-canvas" />;
 }

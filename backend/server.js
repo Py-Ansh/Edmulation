@@ -8,6 +8,8 @@ const cookieParser = require("cookie-parser");
 const cors = require("cors");
 
 const authRoutes = require("./routes/auth");
+const simulationRoutes = require("./routes/simulation");
+
 const isAuthenticated = require("./middleware/auth");
 
 const initializeSocket = require("./sockets");
@@ -28,6 +30,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use("/api/auth", authRoutes);
+app.use("/api/simulations", simulationRoutes);
 
 app.get("/api/dashboard", isAuthenticated, (req, res) => {
   res.json({
@@ -48,6 +51,7 @@ const io = new Server(server, {
     methods: ["GET", "POST"],
     credentials: true,
   },
+  maxHttpBufferSize: 8 * 1024 * 1024,
 });
 
 initializeSocket(io);
