@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import json
 import logging
 import re
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -210,9 +211,24 @@ def parse_stage1_output(raw_text: str) -> dict:
     return extract_json_object(raw_text)
 
 
-def _format_user_prompt(topic: str, snippets: list[SearchResult]) -> str:
+def _format_user_prompt(
+    topic: str,
+    snippets: list[SearchResult],
+    has_image: bool = False,
+) -> str:
+    image_guidance = ""
+    if has_image:
+        image_guidance = (
+            "\nUPLOADED REFERENCE IMAGE ATTACHED:\n"
+            "- Carefully analyze the uploaded image (apparatus setup, physical/chemical/math phenomenon, "
+            "labels, axes, equations, forces, circuits, or graphs shown).\n"
+            "- Extract the exact concept and visual details from the image and incorporate them into both "
+            "`===BRIEF_JSON===` and `===DETAILED_PROMPT===` so the simulation brings the image to life "
+            "and explains it interactively.\n"
+        )
     prompt = (
-        f"Topic: {topic}\n\n"
+        f"Topic: {topic}\n"
+        f"{image_guidance}\n"
         "Produce BOTH sections:\n"
         "1) `===BRIEF_JSON===` with valid KnowledgeBrief JSON (equations with symbol SI units, "
         "parameters with min < max and min <= default <= max, numerical method, 4 graph specs, "
@@ -254,6 +270,7 @@ def run_stage1(
     client: TextGenerator,
     search_provider: SearchProvider | None = None,
     examples: list[dict] | None = None,  # kept optional for signature compatibility
+    image: dict[str, str] | None = None,
 ) -> Stage1Result:
     """Run Stage 1 research + master prompt generation with schema validation and 1 retry."""
     settings = get_settings()
@@ -261,9 +278,14 @@ def run_stage1(
     snippets = provider.search(topic) if settings.enable_web_search else []
     web_search_used = bool(snippets)
 
-    messages: list[dict[str, str]] = [
-        {"role": "user", "content": _format_user_prompt(topic, snippets)}
-    ]
+    user_msg: dict[str, Any] = {
+        "role": "user",
+        "content": _format_user_prompt(topic, snippets, has_image=bool(image)),
+    }
+    if image:
+        user_msg["images"] = [image]
+
+    messages: list[dict[str, Any]] = [user_msg]
 
     last_error = ""
     max_attempts = 2

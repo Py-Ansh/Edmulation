@@ -109,10 +109,12 @@ What the tests cover:
 
 ## Endpoints
 
-* `GET /` — Single-page visual playground (`LLM/static/playground.html`).
-* `GET /health` — Service status, active model name, and `web_search_enabled` flag.
-* `POST /research` — Body `{"topic": "..."}` → returns `{"topic", "brief", "attempts", "web_search_used"}`.
-* `POST /generate?debug=false` — Body `{"topic": "..."}` → returns `{"title", "explanation", "equations", "libraries", "html"}` (or HTTP `422` with `error`, `detail`, and optional `attempt_logs` if all 3 Stage 2 attempts fail). Pass `?debug=true` to also include `brief` and `attempt_logs`.
+* `GET /` — Single-page visual playground (`LLM/static/playground.html`) with optional image upload and text-only simulation editing.
+* `GET /health` — Service status, active model name, `api_keys_configured`, `thinking_level`, and `web_search_enabled` flag.
+* `GET /errors` — Inspect recurring Playwright validation mistakes saved in SQLite3 (`LLM/data/playwright_errors.db`, passed into Stage 2 prompts).
+* `POST /research` — Body `{"topic": "...", "image": {"mime_type": "image/png", "data": "<base64>"}}` (`image` optional) → returns `{"topic", "brief", "attempts", "web_search_used"}`.
+* `POST /generate?debug=false` — Body `{"topic": "...", "image": ...}` (`image` optional) → returns `{"title", "explanation", "equations", "libraries", "html"}` (or HTTP `422` with `error`, `detail`, and optional `attempt_logs` if all 3 Stage 2 attempts fail). Pass `?debug=true` to also include `brief` and `attempt_logs`.
+* `POST /edit?debug=false` — Text-only follow-up edit on an existing simulation (`{"instruction": "...", "current_html": "...", ...}`) → returns updated `GenerateResponse` validated by Playwright.
 
 *(Caching is intentionally omitted here because the main Express/MongoDB backend handles caching.)*
 

@@ -348,12 +348,35 @@ def build_library_tags(libraries: list[str]) -> str:
     return "\n  ".join(tags)
 
 
+_SIM_HELPERS_SCRIPT_RE = re.compile(
+    r"<script\b[^>]*\bid\s*=\s*[\"']sim-helpers[\"'][^>]*>[\s\S]*?</script\s*>",
+    flags=re.IGNORECASE,
+)
+_IMPORTMAP_SCRIPT_RE = re.compile(
+    r"<script\b[^>]*\btype\s*=\s*[\"']importmap[\"'][^>]*>[\s\S]*?</script\s*>",
+    flags=re.IGNORECASE,
+)
+_THREE_BRIDGE_SCRIPT_RE = re.compile(
+    r"<script\b[^>]*\btype\s*=\s*[\"']module[\"'][^>]*>[\s\S]*?window\.THREE\s*=[\s\S]*?</script\s*>",
+    flags=re.IGNORECASE,
+)
+
+
 def strip_external_tags(html: str) -> str:
     """Remove any external <script src>, <link href>, or old CSP meta tags written by the LLM."""
     cleaned = _EXTERNAL_SCRIPT_RE.sub("", html)
     cleaned = _EXTERNAL_LINK_RE.sub("", cleaned)
     cleaned = _EXISTING_CSP_RE.sub("", cleaned)
     return cleaned
+
+
+def strip_injected_shell(html: str) -> str:
+    """Remove server-injected CSP, CDN tags, importmap bridge, and sim-helpers before edit prompts."""
+    cleaned = strip_external_tags(html)
+    cleaned = _SIM_HELPERS_SCRIPT_RE.sub("", cleaned)
+    cleaned = _IMPORTMAP_SCRIPT_RE.sub("", cleaned)
+    cleaned = _THREE_BRIDGE_SCRIPT_RE.sub("", cleaned)
+    return cleaned.strip()
 
 
 def _ensure_html_shell(html: str) -> str:

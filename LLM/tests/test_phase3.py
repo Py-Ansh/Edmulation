@@ -1,7 +1,11 @@
 """Phase 3 tests: real Playwright browser validation + 3-attempt auto-repair loop."""
 
 import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -46,7 +50,18 @@ def _good_html() -> str:
 class Phase3Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        cls._env_patcher = patch.dict(
+            os.environ,
+            {"PLAYWRIGHT_ERROR_DB_PATH": str(Path(cls._tmpdir.name) / "test_errors.db")},
+        )
+        cls._env_patcher.start()
         cls.validator = PlaywrightValidator(wait_ms=400)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._env_patcher.stop()
+        cls._tmpdir.cleanup()
 
     def test_playwright_accepts_valid_page(self) -> None:
         res = self.validator.validate(_good_html(), ["chartjs", "katex"])

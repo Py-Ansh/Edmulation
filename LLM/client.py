@@ -1,10 +1,11 @@
 """Single-interface wrapper around Gemma 4 via the Google GenAI SDK, tuned for 16K TPM limits."""
 
+import base64
 import logging
 import random
 import re
 import time
-from typing import Protocol
+from typing import Any, Protocol
 
 from google import genai
 from google.genai import types
@@ -20,10 +21,10 @@ class TextGenerator(Protocol):
     def generate(
         self,
         system: str,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         temperature: float = 0.3,
     ) -> str:
-        """Generate a text completion from system instructions and chat messages."""
+        """Generate a text completion from system instructions and chat messages (with optional images)."""
 
 
 class LLMClientError(RuntimeError):
@@ -152,7 +153,7 @@ class GemmaClient:
     def generate(
         self,
         system: str,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         temperature: float = 0.3,
     ) -> str:
         """Send request trying each good model across all API keys before falling back."""
@@ -161,14 +162,25 @@ class GemmaClient:
                 "Missing GEMINI_API_KEY / GEMINI_API_KEYS (or GOOGLE_API_KEY). "
                 "Set 1 to 4 keys in your environment or LLM/.env."
             )
-        contents = [
-            types.Content(
-                role="model" if msg["role"] in ("assistant", "model") else "user",
-                parts=[types.Part.from_text(text=msg["content"])],
+        contents: list[types.Content] = []
+        text_chars = len(system)
+        for msg in messages:
+            parts: list[types.Part] = []
+            text_val = msg.get("content") or ""
+            if text_val:
+                parts.append(types.Part.from_text(text=text_val))
+                text_chars += len(text_val)
+            for img in msg.get("images") or ():
+                if isinstance(img, dict) and img.get("data") and img.get("mime_type"):
+                    raw_bytes = base64.b64decode(img["data"])
+                    parts.append(types.Part.from_bytes(data=raw_bytes, mime_type=img["mime_type"]))
+            contents.append(
+                types.Content(
+                    role="model" if msg["role"] in ("assistant", "model") else "user",
+                    parts=parts,
+                )
             )
-            for msg in messages
-        ]
-        approx_tokens = (len(system) + sum(len(m["content"]) for m in messages)) // 4
+        approx_tokens = text_chars // 4
 
         key_ring = list(self.api_keys) if self.api_keys else [self.api_key]
         dead_keys: set[str] = set()

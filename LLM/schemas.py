@@ -1,5 +1,7 @@
 """Pydantic schemas for Stage 1 (knowledge brief) and API endpoints."""
 
+import base64
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
@@ -96,18 +98,59 @@ class KnowledgeBrief(BaseModel):
     )
 
 
-class ResearchRequest(BaseModel):
-    """Request body for POST /research."""
+class ImageInput(BaseModel):
+    """Base64-encoded reference image uploaded alongside a topic prompt."""
 
-    topic: str = Field(..., min_length=2, max_length=300)
+    mime_type: str = Field(..., min_length=6, max_length=64)
+    data: str = Field(..., min_length=8)
 
-    @field_validator("topic")
+    @field_validator("mime_type")
     @classmethod
-    def strip_topic(cls, value: str) -> str:
-        cleaned = value.strip()
-        if len(cleaned) < 2:
-            raise ValueError("topic must contain at least 2 non-whitespace characters")
+    def validate_mime_type(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if cleaned == "image/jpg":
+            cleaned = "image/jpeg"
+        allowed = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+        if cleaned not in allowed:
+            raise ValueError(f"Unsupported image mime_type: {value!r}")
         return cleaned
+
+    @field_validator("data")
+    @classmethod
+    def validate_base64_image(cls, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned.startswith("data:") and "," in cleaned:
+            cleaned = cleaned.split(",", 1)[1].strip()
+        try:
+            raw = base64.b64decode(cleaned, validate=True)
+        except Exception as exc:
+            raise ValueError("image.data must be valid base64") from exc
+        if len(raw) == 0:
+            raise ValueError("image.data cannot be empty")
+        if len(raw) > 10 * 1024 * 1024:
+            raise ValueError("Uploaded image exceeds 10 MB limit")
+        return cleaned
+
+
+class _TopicImageRequest(BaseModel):
+    """Shared validation for topic + optional reference image inputs."""
+
+    topic: str = Field(default="", max_length=300)
+    image: ImageInput | None = None
+
+    @model_validator(mode="after")
+    def validate_topic_or_image(self) -> "_TopicImageRequest":
+        cleaned = self.topic.strip()
+        if self.image is None and len(cleaned) < 2:
+            raise ValueError("topic must contain at least 2 non-whitespace characters")
+        if self.image is not None and not cleaned:
+            cleaned = "Analyze the uploaded image and build an interactive simulation explaining it"
+        self.topic = cleaned
+        return self
+
+
+class ResearchRequest(_TopicImageRequest):
+    """Request body for POST /research."""
 
 
 class ResearchResponse(BaseModel):
@@ -139,17 +182,27 @@ class Stage2Output(BaseModel):
     html: str = Field(..., min_length=50)
 
 
-class GenerateRequest(BaseModel):
+class GenerateRequest(_TopicImageRequest):
     """Request body for POST /generate."""
 
-    topic: str = Field(..., min_length=2, max_length=300)
 
-    @field_validator("topic")
+class EditSimulationRequest(BaseModel):
+    """Request body for text-only POST /edit updates to an existing simulation."""
+
+    instruction: str = Field(..., min_length=2, max_length=2000)
+    current_html: str = Field(..., min_length=50)
+    title: str = Field(default="Interactive Simulation", min_length=1)
+    explanation: str = Field(default="Updated interactive scientific simulation.", min_length=1)
+    equations: list[str] = Field(default_factory=list)
+    libraries: list[str] = Field(default_factory=list)
+    brief: KnowledgeBrief | None = None
+
+    @field_validator("instruction")
     @classmethod
-    def strip_topic(cls, value: str) -> str:
+    def strip_instruction(cls, value: str) -> str:
         cleaned = value.strip()
         if len(cleaned) < 2:
-            raise ValueError("topic must contain at least 2 non-whitespace characters")
+            raise ValueError("instruction must contain at least 2 non-whitespace characters")
         return cleaned
 
 

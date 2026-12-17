@@ -3,10 +3,18 @@
 from dataclasses import dataclass
 import logging
 import re
+from pathlib import Path
+from typing import Any
 
 from .client import TextGenerator
 from .config import get_settings
-from .libraries import inject_security_and_libraries, render_catalog_prompt
+from .error_memory import format_error_pitfalls_prompt, record_playwright_errors
+from .libraries import (
+    filter_known_libraries,
+    inject_security_and_libraries,
+    render_catalog_prompt,
+    strip_injected_shell,
+)
 from .schemas import AttemptLog, KnowledgeBrief, Stage2Output
 from .validator import HTMLValidator
 
@@ -162,9 +170,13 @@ class Stage2Result:
 def build_stage2_messages(
     brief: KnowledgeBrief,
     examples: list[dict] | None = None,  # unused: Stage 1 detailed_prompt is self-contained
-) -> list[dict[str, str]]:
-    """Construct Stage 2 prompt directly from Stage 1's detailed blueprint prompt."""
+    pitfalls_text: str | None = None,
+) -> list[dict[str, Any]]:
+    """Construct Stage 2 prompt from Stage 1's blueprint plus past Playwright error pitfalls."""
     spec_text = brief.detailed_prompt.strip()
+    pitfalls = format_error_pitfalls_prompt() if pitfalls_text is None else pitfalls_text.strip()
+    pitfalls_block = f"\n\n---\n{pitfalls}" if pitfalls else ""
+
     if spec_text:
         prompt = (
             "Follow this Stage 1 engineering blueprint as the primary source of truth for 3D coordinates, "
@@ -172,7 +184,8 @@ def build_stage2_messages(
             f"{spec_text}\n\n"
             "---\n"
             "Canonical equations & SI units reference (from Stage 1 JSON):\n"
-            f"{brief.model_dump_json(include={'topic', 'equations', 'numerical_method'}, indent=2)}\n\n"
+            f"{brief.model_dump_json(include={'topic', 'equations', 'numerical_method'}, indent=2)}"
+            f"{pitfalls_block}\n\n"
             "Implement EVERY section faithfully in ONE self-contained raw HTML5 document starting with "
             "`<!DOCTYPE html>` and ending with `</html>`. Remember: `fmt()` for all decimals, `String.raw` "
             "for all KaTeX strings, Three.js r187 with `RoomEnvironment` IBL, linear `{x, y}` Chart.js graphs, "
@@ -181,24 +194,76 @@ def build_stage2_messages(
     else:
         prompt = (
             "Build the complete, self-contained HTML5 simulation for this Stage 1 knowledge brief:\n\n"
-            f"{brief.model_dump_json(exclude={'detailed_prompt'}, indent=2)}\n\n"
+            f"{brief.model_dump_json(exclude={'detailed_prompt'}, indent=2)}"
+            f"{pitfalls_block}\n\n"
             "Output ONLY the raw HTML document starting with <!DOCTYPE html> and ending with </html>."
         )
     return [{"role": "user", "content": prompt}]
 
 
-def run_stage2(
-    brief: KnowledgeBrief,
+def _detect_libraries_from_html(html: str, declared: list[str] | None = None) -> list[str]:
+    """Infer required catalog libraries from existing HTML when editing."""
+    libs = filter_known_libraries(list(declared or []))
+    if ("THREE." in html or "OrbitControls" in html) and "threejs" not in libs:
+        libs.append("threejs")
+    if "new Chart(" in html and "chartjs" not in libs:
+        libs.append("chartjs")
+    if ("katex." in html or "renderMathInElement" in html or "katex" in html.lower()) and "katex" not in libs:
+        libs.append("katex")
+    if not libs:
+        libs = ["katex"]
+    return libs
+
+
+def build_stage2_edit_messages(
+    clean_html: str,
+    instruction: str,
+    brief: KnowledgeBrief | None = None,
+    pitfalls_text: str | None = None,
+) -> list[dict[str, Any]]:
+    """Construct a text-only edit prompt modifying an existing simulation HTML."""
+    pitfalls = format_error_pitfalls_prompt() if pitfalls_text is None else pitfalls_text.strip()
+    pitfalls_block = f"\n\n---\n{pitfalls}" if pitfalls else ""
+    brief_block = ""
+    if brief is not None:
+        brief_block = (
+            "\n\n---\n"
+            "Reference physics equations & parameters:\n"
+            f"{brief.model_dump_json(include={'topic', 'equations', 'parameters', 'numerical_method'}, indent=2)}"
+        )
+
+    prompt = (
+        "You are updating an existing self-contained HTML5 scientific simulation based on the user's "
+        "text edit request below. Preserve all working physics, layout, controls, charts, KaTeX equations, "
+        "`fmt()` numeric safety, and `String.raw` KaTeX formatting unless the edit explicitly asks to change them."
+        f"{brief_block}"
+        f"{pitfalls_block}\n\n"
+        "---\n"
+        f"USER EDIT REQUEST:\n{instruction}\n\n"
+        "---\n"
+        f"CURRENT SIMULATION HTML:\n{clean_html}\n\n"
+        "Apply the requested change cleanly and return ONLY the complete updated raw HTML document "
+        "starting with `<!DOCTYPE html>` and ending with `</html>`."
+    )
+    return [{"role": "user", "content": prompt}]
+
+
+def _build_and_validate_html(
+    *,
+    base_messages: list[dict[str, Any]],
+    system_prompt: str,
+    target_libs: list[str],
+    title: str,
+    explanation: str,
+    equations: list[str],
     client: TextGenerator,
-    examples: list[dict] | None = None,
-    validator: HTMLValidator | None = None,
-    max_attempts: int = 3,
+    validator: HTMLValidator | None,
+    max_attempts: int,
+    stage_prefix: str = "stage2",
+    db_path: Path | str | None = None,
 ) -> Stage2Result:
-    """Generate raw HTML in Stage 2, inject CSP/libraries, validate in Playwright, and repair."""
+    """Shared generation + injection + Playwright validation/repair loop recording errors to SQLite."""
     settings = get_settings()
-    target_libs = _resolve_stage2_libraries(brief)
-    system_prompt = build_stage2_system_prompt(recommended_libraries=target_libs)
-    base_messages = build_stage2_messages(brief=brief, examples=examples)
     messages = list(base_messages)
     logs: list[AttemptLog] = []
 
@@ -213,8 +278,8 @@ def run_stage2(
             extracted_html = extract_raw_html(raw_output)
         except ValueError as exc:
             last_error = str(exc)
-            logger.warning("[Stage2] Attempt %d/%d HTML extraction failed: %s", attempt, max_attempts, last_error)
-            logs.append(AttemptLog(stage="stage2_html", attempt=attempt, ok=False, error=last_error))
+            logger.warning("[%s] Attempt %d/%d HTML extraction failed: %s", stage_prefix, attempt, max_attempts, last_error)
+            logs.append(AttemptLog(stage=f"{stage_prefix}_html", attempt=attempt, ok=False, error=last_error))
             if attempt < max_attempts:
                 messages = [
                     base_messages[0],
@@ -230,28 +295,39 @@ def run_stage2(
                 ]
             continue
 
-        final_html, chosen_libs = inject_security_and_libraries(extracted_html, target_libs)
+        cleaned_for_injection = strip_injected_shell(extracted_html)
+        final_html, chosen_libs = inject_security_and_libraries(cleaned_for_injection, target_libs)
         final_output = Stage2Output(
-            title=brief.topic,
-            explanation=brief.summary,
-            equations=[eq.latex for eq in brief.equations],
+            title=title,
+            explanation=explanation,
+            equations=equations or [title],
             libraries=chosen_libs,
             html=final_html,
         )
 
         if validator is None:
-            logs.append(AttemptLog(stage="stage2", attempt=attempt, ok=True))
+            logs.append(AttemptLog(stage=stage_prefix, attempt=attempt, ok=True))
             return Stage2Result(output=final_output, attempts=attempt, attempt_logs=logs)
 
         val_result = validator.validate(final_html, chosen_libs)
         if val_result.ok:
-            logger.info("[Stage2] Attempt %d/%d Playwright validation PASSED (%d chars HTML).", attempt, max_attempts, len(final_html))
-            logs.append(AttemptLog(stage="stage2_validate", attempt=attempt, ok=True))
+            logger.info("[%s] Attempt %d/%d Playwright validation PASSED (%d chars HTML).", stage_prefix, attempt, max_attempts, len(final_html))
+            logs.append(AttemptLog(stage=f"{stage_prefix}_validate", attempt=attempt, ok=True))
             return Stage2Result(output=final_output, attempts=attempt, attempt_logs=logs)
 
         last_error = "; ".join(val_result.errors)
-        logger.warning("[Stage2] Attempt %d/%d Playwright validation FAILED: %s", attempt, max_attempts, last_error)
-        logs.append(AttemptLog(stage="stage2_validate", attempt=attempt, ok=False, error=last_error))
+        logger.warning("[%s] Attempt %d/%d Playwright validation FAILED: %s", stage_prefix, attempt, max_attempts, last_error)
+        try:
+            record_playwright_errors(
+                val_result.errors,
+                topic=title,
+                libraries=chosen_libs,
+                db_path=db_path,
+            )
+        except Exception as db_exc:
+            logger.warning("Failed to record Playwright errors to SQLite: %s", db_exc)
+
+        logs.append(AttemptLog(stage=f"{stage_prefix}_validate", attempt=attempt, ok=False, error=last_error))
         if attempt < max_attempts:
             error_bullets = "\n".join(f"- {err}" for err in val_result.errors)
             messages = [
@@ -277,4 +353,78 @@ def run_stage2(
     raise Stage2BuildError(
         f"Stage 2 failed after {max_attempts} attempts: {last_error}",
         attempt_logs=logs,
+    )
+
+
+def run_stage2(
+    brief: KnowledgeBrief,
+    client: TextGenerator,
+    examples: list[dict] | None = None,
+    validator: HTMLValidator | None = None,
+    max_attempts: int = 3,
+    db_path: Path | str | None = None,
+) -> Stage2Result:
+    """Generate raw HTML in Stage 2, inject CSP/libraries, validate in Playwright, and repair."""
+    target_libs = _resolve_stage2_libraries(brief)
+    system_prompt = build_stage2_system_prompt(recommended_libraries=target_libs)
+    pitfalls_text = format_error_pitfalls_prompt(db_path=db_path)
+    base_messages = build_stage2_messages(
+        brief=brief,
+        examples=examples,
+        pitfalls_text=pitfalls_text,
+    )
+    return _build_and_validate_html(
+        base_messages=base_messages,
+        system_prompt=system_prompt,
+        target_libs=target_libs,
+        title=brief.topic,
+        explanation=brief.summary,
+        equations=[eq.latex for eq in brief.equations],
+        client=client,
+        validator=validator,
+        max_attempts=max_attempts,
+        stage_prefix="stage2",
+        db_path=db_path,
+    )
+
+
+def run_stage2_edit(
+    current_html: str,
+    instruction: str,
+    client: TextGenerator,
+    title: str = "Interactive Simulation",
+    explanation: str = "Updated interactive simulation.",
+    equations: list[str] | None = None,
+    libraries: list[str] | None = None,
+    brief: KnowledgeBrief | None = None,
+    validator: HTMLValidator | None = None,
+    max_attempts: int = 3,
+    db_path: Path | str | None = None,
+) -> Stage2Result:
+    """Edit an existing simulation HTML using a text-only prompt and validate in Playwright."""
+    clean_html = strip_injected_shell(current_html)
+    target_libs = _detect_libraries_from_html(clean_html, declared=libraries)
+    system_prompt = build_stage2_system_prompt(recommended_libraries=target_libs)
+    pitfalls_text = format_error_pitfalls_prompt(db_path=db_path)
+    base_messages = build_stage2_edit_messages(
+        clean_html=clean_html,
+        instruction=instruction,
+        brief=brief,
+        pitfalls_text=pitfalls_text,
+    )
+    resolved_equations = list(equations or [])
+    if not resolved_equations and brief is not None:
+        resolved_equations = [eq.latex for eq in brief.equations]
+    return _build_and_validate_html(
+        base_messages=base_messages,
+        system_prompt=system_prompt,
+        target_libs=target_libs,
+        title=brief.topic if brief is not None else title,
+        explanation=brief.summary if brief is not None else explanation,
+        equations=resolved_equations,
+        client=client,
+        validator=validator,
+        max_attempts=max_attempts,
+        stage_prefix="stage2_edit",
+        db_path=db_path,
     )
