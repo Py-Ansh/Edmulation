@@ -28,26 +28,36 @@ class LibrarySpec:
     usage_snippet: str
 
 
+THREE_VERSION = "0.187.0"
+
 LIBRARY_CATALOG: dict[str, LibrarySpec] = {
     "chartjs": LibrarySpec(
         name="chartjs",
         global_name="Chart",
-        version="4.4.7",
-        when_to_use="2D time-series, phase-space, or bar/scatter plots that update live.",
+        version="4.6.3",
+        when_to_use="2D time-series, phase-space, or scatter/line plots with true numeric linear axes.",
         scripts=(
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js",
-                sri="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC",
+                url="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js",
+                sri="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE",
             ),
         ),
         styles=(),
         usage_snippet=(
+            "// ALWAYS wrap each chart <canvas> in <div class='chart-wrap' style='position:relative;height:240px;'>.\n"
+            "// ALWAYS use {x, y} numeric objects with scales.x.type = 'linear' (NEVER push to data.labels).\n"
             "const chart = new Chart(ctx, {\n"
-            "  type: 'line',\n"
-            "  data: { labels: [], datasets: [{ label: 'y(t)', data: [], borderColor: '#2563eb', pointRadius: 0 }] },\n"
-            "  options: { animation: false, responsive: true, scales: { x: { title: { display: true, text: 't (s)' } } } }\n"
+            "  type: 'scatter',\n"
+            "  data: { datasets: [{ label: 'y(t)', data: [], showLine: true, borderColor: '#38bdf8', borderWidth: 2, pointRadius: 0, tension: 0 }] },\n"
+            "  options: {\n"
+            "    animation: false, responsive: true, maintainAspectRatio: false,\n"
+            "    scales: {\n"
+            "      x: { type: 'linear', title: { display: true, text: 'Time (s)', color: '#9ca3af' }, ticks: { color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.07)' } },\n"
+            "      y: { type: 'linear', title: { display: true, text: 'Position (m)', color: '#9ca3af' }, ticks: { color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.07)' } }\n"
+            "    }\n"
+            "  }\n"
             "});\n"
-            "// Update: chart.data.labels.push(t.toFixed(2)); chart.data.datasets[0].data.push(y); chart.update('none');"
+            "// Update in place: chart.data.datasets[0].data.push({ x: t, y: val }); chart.update('none');"
         ),
     ),
     "matterjs": LibrarySpec(
@@ -73,65 +83,80 @@ LIBRARY_CATALOG: dict[str, LibrarySpec] = {
     "katex": LibrarySpec(
         name="katex",
         global_name="katex",
-        version="0.16.11",
-        when_to_use="Rendering LaTeX equations cleanly (always include when displaying equations).",
+        version="0.19.1",
+        when_to_use="Rendering LaTeX math and chemistry equations (includes mhchem \\ce{...}).",
         scripts=(
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js",
-                sri="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg",
+                url="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js",
+                sri="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE",
             ),
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js",
-                sri="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk",
+                url="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/auto-render.min.js",
+                sri="sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz",
+            ),
+            AssetRef(
+                url="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/mhchem.min.js",
+                sri="sha384-fB8BH//9nBzROkMUsu/Dr35jWHIbnKesUo9rW0hfEgw8mZGnkAyBAjKX9F98OVuo",
             ),
         ),
         styles=(
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css",
-                sri="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+",
+                url="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css",
+                sri="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG",
             ),
         ),
         usage_snippet=(
-            "// Option A (auto-render container): renderMathInElement(document.getElementById('equations'), {\n"
-            "//   delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]\n"
-            "// });\n"
-            "// Option B (direct): katex.render(latexStr, elem, { displayMode: true, throwOnError: false });"
+            "// ALWAYS use String.raw`...` so \\frac, \\theta, \\nu, \\rho, \\upsilon never cause JS SyntaxError.\n"
+            "// Chemistry equations can use \\ce{...} (mhchem is preloaded).\n"
+            "katex.render(String.raw`F = -k x - c \\dot{x}`, elem, { displayMode: true, throwOnError: false });"
         ),
     ),
     "threejs": LibrarySpec(
         name="threejs",
         global_name="THREE",
-        version="r128",
-        when_to_use="3D simulations, outdoor physics environments, orbital mechanics, 3D molecules, or vector fields (includes THREE.OrbitControls).",
+        version=THREE_VERSION,
+        when_to_use="Studio-grade 3D scenes & lab apparatus (r187 with OrbitControls + RoomEnvironment IBL).",
         scripts=(
             AssetRef(
-                url="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
-                sri="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu",
+                url=f"https://cdn.jsdelivr.net/npm/three@{THREE_VERSION}/build/three.module.min.js",
+                sri="sha384-9bdc/m98xZLhaPIxVG2gNC2aYWzhRmURsrQYkzArHqsLSVeeqWmrumq2FsPRnJEB",
             ),
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js",
-                sri="sha384-wagZhIFgY4hD+7awjQjR4e2E294y6J2HSnd8eTNc15ZubTeQeVRZwhQJ+W6hnBsf",
+                url=f"https://cdn.jsdelivr.net/npm/three@{THREE_VERSION}/examples/jsm/controls/OrbitControls.js",
+                sri="sha384-ZVBN/wmVxgX0mUGjFJXakzzdZrAF4g4aHfKyusbjoF0WsVXSoGpeM/qRaVnXtaFo",
+            ),
+            AssetRef(
+                url=f"https://cdn.jsdelivr.net/npm/three@{THREE_VERSION}/examples/jsm/environments/RoomEnvironment.js",
+                sri="sha384-/H49oz0ZtMgJNgMZ+OhhuMuKBOsaiC3kY0/PZSvgJJXAOJJwmSBJjzlV5lJul3MB",
             ),
         ),
         styles=(),
         usage_snippet=(
-            "const scene = new THREE.Scene();\n"
-            "const camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 1000);\n"
+            "// Three.js r187 studio setup (THREE, THREE.OrbitControls, THREE.RoomEnvironment preload before DOMContentLoaded):\n"
             "const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });\n"
+            "renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));\n"
+            "renderer.outputColorSpace = THREE.SRGBColorSpace;\n"
+            "renderer.toneMapping = THREE.ACESFilmicToneMapping;\n"
+            "renderer.toneMappingExposure = 1.1;\n"
+            "renderer.shadowMap.enabled = true;\n"
+            "renderer.shadowMap.type = THREE.PCFSoftShadowMap;\n"
             "renderer.setSize(w, h); container.appendChild(renderer.domElement);\n"
+            "const pmrem = new THREE.PMREMGenerator(renderer);\n"
+            "scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;\n"
+            "pmrem.dispose();\n"
             "const controls = new THREE.OrbitControls(camera, renderer.domElement);\n"
-            "camera.position.set(0, 5, 12); controls.update(); renderer.render(scene, camera);"
+            "controls.enableDamping = true; controls.dampingFactor = 0.06;"
         ),
     ),
     "mathjs": LibrarySpec(
         name="mathjs",
         global_name="math",
-        version="13.2.3",
+        version="15.3.0",
         when_to_use="Complex numbers, matrices, symbolic/parsed user expressions, or linear algebra.",
         scripts=(
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/mathjs@13.2.3/lib/browser/math.min.js",
-                sri="sha384-6GRVTI22rVWRJTelFD2OwAnwdWj8AIzyzep/QDioKop845B9rWuw9l+VhcZjj20u",
+                url="https://cdn.jsdelivr.net/npm/mathjs@15.3.0/lib/browser/math.min.js",
+                sri="sha384-HXdP0NV8xHvW97s+X1iu7orJCPHvFoVIo4285FLv6b/gURDpylfiAZz+un4HeF+h",
             ),
         ),
         styles=(),
@@ -143,12 +168,12 @@ LIBRARY_CATALOG: dict[str, LibrarySpec] = {
     "p5js": LibrarySpec(
         name="p5js",
         global_name="p5",
-        version="1.11.2",
+        version="2.4.0",
         when_to_use="Creative 2D particle sketches, cellular automata, or wave interference visuals.",
         scripts=(
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/p5@1.11.2/lib/p5.min.js",
-                sri="sha384-fN6ZTti0XTr3VpiB6wpl+XOK8SAd8oa3WaMuDrOIQh7x1KuAXYjsp8nQag3IQ5xR",
+                url="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js",
+                sri="sha384-rcP1CPdkMPs3RfZNrF0DgxdaFM1t5rcIw5CmGbe+Y/2EVHpXRuKoaRqnjQfkg8/a",
             ),
         ),
         styles=(),
@@ -162,12 +187,12 @@ LIBRARY_CATALOG: dict[str, LibrarySpec] = {
     "d3": LibrarySpec(
         name="d3",
         global_name="d3",
-        version="7.9.0",
+        version="7.9.2",
         when_to_use="Custom SVG diagrams, heatmaps, vector fields, or interactive geometric plots.",
         scripts=(
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js",
-                sri="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i",
+                url="https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js",
+                sri="sha384-LxfWGZyh6PaLjBRPf7NWiEYs9Mn0UQ6ZmqbLLZhxlOBBNWF2a2K0Pfc5efkrNnhQ",
             ),
         ),
         styles=(),
@@ -179,12 +204,12 @@ LIBRARY_CATALOG: dict[str, LibrarySpec] = {
     "plotly": LibrarySpec(
         name="plotly",
         global_name="Plotly",
-        version="2.35.3",
+        version="4.1.1",
         when_to_use="3D surface plots, contour plots, or multi-panel scientific charts.",
         scripts=(
             AssetRef(
-                url="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.3/plotly.min.js",
-                sri="sha384-MqL7Cy3itNqCI1Wlc926K0XhyRKJ/NMqTaytIIEB+QIdInOploxqRIHRKLlhPykM",
+                url="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@4.1.1/plotly.min.js",
+                sri="sha384-AFNp2MtSm5/oZbEs/J19F/Ah57MEiVsoed8nE3fq2Wnccdl1u/EkyJ9XKKU8rt7+",
             ),
         ),
         styles=(),
@@ -229,9 +254,9 @@ def filter_known_libraries(names: list[str]) -> list[str]:
 
 
 def render_catalog_prompt(selected: list[str] | None = None) -> str:
-    """Format the library catalog as text for Stage 2 (full snippets for `selected` or all if None)."""
+    """Format the preloaded library catalog as text for Stage 2."""
     lines = [
-        "Available libraries (declare by name in the JSON `libraries` array; do NOT write <script src> or <link> tags):"
+        "Preloaded global libraries (already injected by the server — do NOT write <script src> or <link href> tags):"
     ]
     selected_set = set(selected) if selected is not None else None
     for spec in LIBRARY_CATALOG.values():
@@ -240,8 +265,6 @@ def render_catalog_prompt(selected: list[str] | None = None) -> str:
                 f"- {spec.name} (v{spec.version}, global `{spec.global_name}`): {spec.when_to_use}\n"
                 f"  Usage:\n  ```js\n  {spec.usage_snippet.replace(chr(10), chr(10) + '  ')}\n  ```"
             )
-        else:
-            lines.append(f"- {spec.name} (v{spec.version}, global `{spec.global_name}`): {spec.when_to_use}")
     return "\n".join(lines)
 
 
@@ -282,10 +305,36 @@ def build_csp_meta(libraries: list[str]) -> str:
 
 
 def build_library_tags(libraries: list[str]) -> str:
-    """Generate pinned <link> and <script> tags with SRI for the chosen libraries."""
+    """Generate pinned <link>, <script>, and Three.js r187 importmap/module bridge tags with SRI."""
     tags: list[str] = []
     for name in libraries:
         spec = LIBRARY_CATALOG[name]
+        if name == "threejs":
+            v = spec.version
+            integrity_entries = ",\n      ".join(
+                f'"{asset.url}": "{asset.sri}"' for asset in spec.scripts if asset.sri
+            )
+            tags.append(
+                '<script type="importmap">\n'
+                '  {\n'
+                '    "imports": {\n'
+                f'      "three": "https://cdn.jsdelivr.net/npm/three@{v}/build/three.module.min.js",\n'
+                f'      "three/addons/": "https://cdn.jsdelivr.net/npm/three@{v}/examples/jsm/"\n'
+                '    },\n'
+                '    "integrity": {\n'
+                f'      {integrity_entries}\n'
+                '    }\n'
+                '  }\n'
+                '  </script>\n'
+                '  <script type="module">\n'
+                '    import * as THREE_NS from "three";\n'
+                '    import { OrbitControls } from "three/addons/controls/OrbitControls.js";\n'
+                '    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";\n'
+                '    window.THREE = Object.assign({}, THREE_NS, { OrbitControls, RoomEnvironment });\n'
+                '  </script>'
+            )
+            continue
+
         for style in spec.styles:
             tags.append(
                 f'<link rel="stylesheet" href="{escape(style.url, quote=True)}" '

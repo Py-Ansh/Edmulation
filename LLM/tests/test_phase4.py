@@ -204,6 +204,101 @@ class Phase4Tests(unittest.TestCase):
         self.assertEqual(seen_configs[1][0], "gemma-4-31b-it")
         self.assertIsNone(seen_configs[1][1])
 
+    def test_config_loads_four_api_keys_and_good_models_first(self) -> None:
+        from LLM.config import get_settings
+
+        env = {
+            "GEMINI_API_KEY": "key-alpha",
+            "GEMINI_API_KEY_2": "key-beta",
+            "GEMINI_API_KEY_3": "key-gamma",
+            "GEMINI_API_KEY_4": "key-delta",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            settings = get_settings()
+
+        self.assertEqual(
+            settings.gemini_api_keys,
+            ("key-alpha", "key-beta", "key-gamma", "key-delta"),
+        )
+        self.assertEqual(settings.model_name, "gemini-4-hydrogen")
+        self.assertEqual(
+            settings.fallback_models,
+            ("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+        )
+
+    def test_client_rotates_all_keys_on_good_model_before_falling_back_to_flash_lite(self) -> None:
+        from LLM.client import GemmaClient
+
+        attempts: list[tuple[str, str]] = []
+
+        class MockModels:
+            def __init__(self, key_label: str) -> None:
+                self.key_label = key_label
+
+            def generate_content(self, *, model, contents, config):
+                attempts.append((model, self.key_label))
+                if model == "gemini-4-hydrogen" and self.key_label == "k1":
+                    raise RuntimeError("503 UNAVAILABLE: high demand")
+                if model == "gemini-4-hydrogen" and self.key_label == "k2":
+                    return type("Resp", (), {"text": "hydrogen-k2-ok"})()
+                raise RuntimeError("unexpected model fallback")
+
+        client = GemmaClient(
+            api_keys=("k1", "k2", "k3", "k4"),
+            model="gemini-4-hydrogen",
+            fallback_models=("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+            max_retries=1,
+        )
+        client._clients_by_key = {
+            k: type("MockGenAI", (), {"models": MockModels(k)})()
+            for k in ("k1", "k2", "k3", "k4")
+        }
+
+        out = client.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
+        self.assertEqual(out, "hydrogen-k2-ok")
+        self.assertEqual(
+            attempts,
+            [("gemini-4-hydrogen", "k1"), ("gemini-4-hydrogen", "k2")],
+        )
+
+        # Also prove flash-lite runs ONLY after good models fail across all configured keys.
+        full_trace: list[tuple[str, str]] = []
+
+        class EscalatingModels:
+            def __init__(self, key_label: str) -> None:
+                self.key_label = key_label
+
+            def generate_content(self, *, model, contents, config):
+                full_trace.append((model, self.key_label))
+                if model != "gemini-3.5-flash-lite":
+                    raise RuntimeError("429 RESOURCE_EXHAUSTED: busy")
+                return type("Resp", (), {"text": f"lite-{self.key_label}"})()
+
+        client2 = GemmaClient(
+            api_keys=("k1", "k2"),
+            model="gemini-4-hydrogen",
+            fallback_models=("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+            max_retries=1,
+        )
+        client2._clients_by_key = {
+            k: type("MockGenAI", (), {"models": EscalatingModels(k)})()
+            for k in ("k1", "k2")
+        }
+        out2 = client2.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
+        self.assertEqual(out2, "lite-k1")
+        self.assertEqual(
+            full_trace,
+            [
+                ("gemini-4-hydrogen", "k1"),
+                ("gemini-4-hydrogen", "k2"),
+                ("gemini-3.6-flash", "k1"),
+                ("gemini-3.6-flash", "k2"),
+                ("gemini-3.8-flash", "k1"),
+                ("gemini-3.8-flash", "k2"),
+                ("gemini-3.5-flash-lite", "k1"),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

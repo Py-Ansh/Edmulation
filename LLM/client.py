@@ -56,12 +56,19 @@ def _is_quota_429(exc: Exception) -> bool:
     return "429" in msg or "resource_exhausted" in msg
 
 
+def _is_auth_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    markers = ("401", "403", "api_key_invalid", "api key not valid", "permission_denied")
+    return any(m in msg for m in markers)
+
+
 class GemmaClient:
-    """Calls Gemini/Gemma models via `google-genai` with HIGH thinking, retry, and fallback."""
+    """Calls Gemini/Gemma models via `google-genai` with multi-key rotation, HIGH thinking, and fallback."""
 
     def __init__(
         self,
         api_key: str | None = None,
+        api_keys: tuple[str, ...] | list[str] | None = None,
         model: str | None = None,
         fallback_models: tuple[str, ...] | None = None,
         max_retries: int | None = None,
@@ -69,7 +76,14 @@ class GemmaClient:
         thinking_level: str | None = None,
     ) -> None:
         settings = get_settings()
-        self.api_key = api_key if api_key is not None else settings.gemini_api_key
+        if api_keys is not None:
+            resolved_keys = tuple(dict.fromkeys(k.strip() for k in api_keys if k and k.strip()))
+        elif api_key is not None:
+            resolved_keys = (api_key.strip(),) if api_key.strip() else ()
+        else:
+            resolved_keys = settings.gemini_api_keys
+        self.api_keys: tuple[str, ...] = resolved_keys
+        self.api_key: str = resolved_keys[0] if resolved_keys else ""
         self.model = model or settings.model_name
         self.fallback_models = (
             fallback_models if fallback_models is not None else settings.fallback_models
@@ -81,18 +95,28 @@ class GemmaClient:
         raw_thinking = settings.thinking_level if thinking_level is None else thinking_level
         self.thinking_level = raw_thinking.strip().upper()
         self._client: genai.Client | None = None
+        self._clients_by_key: dict[str, genai.Client] = {}
 
-    def _get_client(self) -> genai.Client:
-        if self._client is None:
-            if not self.api_key:
-                raise LLMClientError(
-                    "Missing GEMINI_API_KEY (or GOOGLE_API_KEY). Set it in your environment or LLM/.env."
-                )
-            self._client = genai.Client(
-                api_key=self.api_key,
+    def _get_client(self, api_key: str | None = None) -> genai.Client:
+        # Preserve direct `client._client = FakeGenAI()` injection used in unit tests.
+        if self._client is not None and (api_key is None or api_key == self.api_key):
+            return self._client
+        key = api_key or self.api_key
+        if not key:
+            raise LLMClientError(
+                "Missing GEMINI_API_KEY / GEMINI_API_KEYS (or GOOGLE_API_KEY). "
+                "Set 1 to 4 keys in your environment or LLM/.env."
+            )
+        cached = self._clients_by_key.get(key)
+        if cached is None:
+            cached = genai.Client(
+                api_key=key,
                 http_options=types.HttpOptions(timeout=self.timeout_seconds * 1000),
             )
-        return self._client
+            self._clients_by_key[key] = cached
+            if self._client is None and key == self.api_key:
+                self._client = cached
+        return cached
 
     def _candidate_models(self) -> list[str]:
         seen: set[str] = set()
@@ -131,8 +155,12 @@ class GemmaClient:
         messages: list[dict[str, str]],
         temperature: float = 0.3,
     ) -> str:
-        """Send system instructions + message list to Google GenAI and return raw text."""
-        client = self._get_client()
+        """Send request trying each good model across all API keys before falling back."""
+        if self._client is None and not self.api_keys:
+            raise LLMClientError(
+                "Missing GEMINI_API_KEY / GEMINI_API_KEYS (or GOOGLE_API_KEY). "
+                "Set 1 to 4 keys in your environment or LLM/.env."
+            )
         contents = [
             types.Content(
                 role="model" if msg["role"] in ("assistant", "model") else "user",
@@ -142,80 +170,126 @@ class GemmaClient:
         ]
         approx_tokens = (len(system) + sum(len(m["content"]) for m in messages)) // 4
 
+        key_ring = list(self.api_keys) if self.api_keys else [self.api_key]
+        dead_keys: set[str] = set()
         candidates = self._candidate_models()
         last_exc: Exception | None = None
+        rounds = max(1, self.max_retries)
+
         for model_idx, model_name in enumerate(candidates):
             has_next_model = model_idx < len(candidates) - 1
             allow_thinking = True
-            for attempt in range(1, max(1, self.max_retries) + 1):
-                config = self._build_config(model_name, system, temperature, use_thinking=allow_thinking)
-                active_thinking = (
-                    self.thinking_level
-                    if (allow_thinking and getattr(config, "thinking_config", None) is not None)
-                    else "default"
-                )
-                t0 = time.time()
-                logger.info(
-                    "[LLM] Calling %s (attempt=%d/%d, ~%d input tokens, temp=%.1f, thinking=%s)",
-                    model_name,
-                    attempt,
-                    self.max_retries,
-                    approx_tokens,
-                    temperature,
-                    active_thinking,
-                )
-                try:
-                    response = client.models.generate_content(
-                        model=model_name,
-                        contents=contents,
-                        config=config,
+
+            for round_idx in range(1, rounds + 1):
+                usable_keys = [k for k in key_ring if k not in dead_keys]
+                if not usable_keys:
+                    break
+                total_keys = len(usable_keys)
+
+                for key_pos, api_key in enumerate(usable_keys, start=1):
+                    client = self._get_client(api_key=api_key)
+                    config = self._build_config(model_name, system, temperature, use_thinking=allow_thinking)
+                    active_thinking = (
+                        self.thinking_level
+                        if (allow_thinking and getattr(config, "thinking_config", None) is not None)
+                        else "default"
                     )
-                    text = getattr(response, "text", None) or ""
-                    if text.strip():
-                        logger.info(
-                            "[LLM] %s succeeded in %.1fs (%d chars)",
-                            model_name,
-                            time.time() - t0,
-                            len(text),
+                    t0 = time.time()
+                    logger.info(
+                        "[LLM] Calling %s [key %d/%d] (round=%d/%d, ~%d input tokens, temp=%.1f, thinking=%s)",
+                        model_name,
+                        key_pos,
+                        total_keys,
+                        round_idx,
+                        rounds,
+                        approx_tokens,
+                        temperature,
+                        active_thinking,
+                    )
+                    try:
+                        response = client.models.generate_content(
+                            model=model_name,
+                            contents=contents,
+                            config=config,
                         )
-                        return text.strip()
-                    last_exc = LLMClientError(f"{model_name} returned an empty response.")
-                except Exception as exc:
-                    last_exc = exc
-                    msg_lower = str(exc).lower()
-                    if allow_thinking and "thinking" in msg_lower and ("400" in msg_lower or "invalid" in msg_lower):
-                        logger.warning("[LLM] %s rejected thinking_config; retrying with default thinking.", model_name)
-                        allow_thinking = False
-                        config = self._build_config(model_name, system, temperature, use_thinking=False)
-                        try:
-                            response = client.models.generate_content(
-                                model=model_name,
-                                contents=contents,
-                                config=config,
+                        text = getattr(response, "text", None) or ""
+                        if text.strip():
+                            logger.info(
+                                "[LLM] %s [key %d/%d] succeeded in %.1fs (%d chars)",
+                                model_name,
+                                key_pos,
+                                total_keys,
+                                time.time() - t0,
+                                len(text),
                             )
-                            text = getattr(response, "text", None) or ""
-                            if text.strip():
-                                return text.strip()
-                        except Exception as fallback_exc:
-                            last_exc = fallback_exc
+                            return text.strip()
+                        last_exc = LLMClientError(f"{model_name} returned an empty response.")
+                    except Exception as exc:
+                        last_exc = exc
+                        msg_lower = str(exc).lower()
+                        if (
+                            allow_thinking
+                            and "thinking" in msg_lower
+                            and ("400" in msg_lower or "invalid" in msg_lower)
+                        ):
+                            logger.warning(
+                                "[LLM] %s rejected thinking_config; retrying with default thinking.",
+                                model_name,
+                            )
+                            allow_thinking = False
+                            config = self._build_config(model_name, system, temperature, use_thinking=False)
+                            try:
+                                response = client.models.generate_content(
+                                    model=model_name,
+                                    contents=contents,
+                                    config=config,
+                                )
+                                text = getattr(response, "text", None) or ""
+                                if text.strip():
+                                    return text.strip()
+                            except Exception as fallback_exc:
+                                last_exc = fallback_exc
 
-                    if not _is_transient_error(last_exc):
-                        raise LLMClientError(f"Google GenAI request failed ({model_name}): {last_exc}") from last_exc
+                        if _is_auth_error(last_exc) and len(usable_keys) > 1:
+                            logger.warning(
+                                "[LLM] API key %d/%d failed auth on %s; skipping key.",
+                                key_pos,
+                                total_keys,
+                                model_name,
+                            )
+                            dead_keys.add(api_key)
+                            continue
 
+                        if not _is_transient_error(last_exc):
+                            raise LLMClientError(f"Google GenAI request failed ({model_name}): {last_exc}") from last_exc
+
+                    if key_pos < total_keys:
+                        logger.warning(
+                            "[LLM] %s transient/unavailable error on key %d/%d; switching to next API key immediately.",
+                            model_name,
+                            key_pos,
+                            total_keys,
+                        )
+
+                if round_idx < rounds:
                     retry_match = re.search(r"retry in (\d+(?:\.\d+)?)s", str(last_exc), re.IGNORECASE)
                     retry_hint = float(retry_match.group(1)) if retry_match else None
-                    # On 429 quota/RPM limit with long wait (or unknown wait), switch immediately to fallback.
+                    # With multiple keys exhausted or long 429 cooldown, move quickly to the next model.
                     if _is_quota_429(last_exc) and has_next_model and (retry_hint is None or retry_hint > 12.0):
-                        logger.warning("[LLM] %s hit 429 quota; switching to fallback model.", model_name)
+                        logger.warning("[LLM] %s hit 429 quota across keys; falling back to next model.", model_name)
                         break
-
-                if attempt < self.max_retries:
-                    retry_match = re.search(r"retry in (\d+(?:\.\d+)?)s", str(last_exc), re.IGNORECASE)
-                    if retry_match:
-                        delay = min(15.0, float(retry_match.group(1)) + 1.0)
+                    if retry_hint is not None:
+                        delay = min(15.0, retry_hint + 1.0)
+                    elif total_keys > 1:
+                        delay = 1.0
                     else:
-                        delay = min(8.0, 2.0 ** attempt) + random.uniform(0.1, 0.5)
-                    logger.warning("[LLM] %s transient error; retrying in %.1fs (%s)", model_name, delay, last_exc)
+                        delay = min(8.0, 2.0 ** round_idx) + random.uniform(0.1, 0.5)
+                    logger.warning(
+                        "[LLM] %s transient error; retrying in %.1fs (%s)",
+                        model_name,
+                        delay,
+                        last_exc,
+                    )
                     time.sleep(delay)
 
         raise LLMClientError(

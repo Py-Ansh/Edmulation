@@ -2,6 +2,10 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
+import re
+import subprocess
+import tempfile
 from typing import Protocol
 
 from .libraries import LIBRARY_CATALOG
@@ -32,8 +36,13 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
       missingGlobals.push(g);
     }
   }
-  if (expectedGlobals.includes('THREE') && window.THREE && typeof window.THREE.OrbitControls === 'undefined') {
-    missingGlobals.push('THREE.OrbitControls');
+  if (expectedGlobals.includes('THREE') && window.THREE) {
+    if (typeof window.THREE.OrbitControls === 'undefined') {
+      missingGlobals.push('THREE.OrbitControls');
+    }
+    if (typeof window.THREE.RoomEnvironment === 'undefined') {
+      missingGlobals.push('THREE.RoomEnvironment');
+    }
   }
 
   const bodyText = document.body ? (document.body.innerText || '') : '';
@@ -120,8 +129,38 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
           // Tainted or unreadable canvas shouldn't fail silently unless everything is blank.
         }
       } else {
-        // WebGL canvas (e.g. Three.js) has no 2D context; presence with non-zero size counts.
-        hasDrawnVisual = true;
+        const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+        if (gl) {
+          const attrs = gl.getContextAttributes ? gl.getContextAttributes() : null;
+          if (attrs && attrs.preserveDrawingBuffer) {
+            try {
+              const sw = Math.min(canvas.width, 128);
+              const sh = Math.min(canvas.height, 128);
+              const ox = Math.max(0, Math.floor((canvas.width - sw) / 2));
+              const oy = Math.max(0, Math.floor((canvas.height - sh) / 2));
+              const buf = new Uint8Array(sw * sh * 4);
+              gl.readPixels(ox, oy, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+              const r0 = buf[0], g0 = buf[1], b0 = buf[2];
+              for (let p = 0; p < sw * sh; p += 16) {
+                const i = p * 4;
+                if (
+                  Math.abs(buf[i] - r0) > 6 ||
+                  Math.abs(buf[i + 1] - g0) > 6 ||
+                  Math.abs(buf[i + 2] - b0) > 6
+                ) {
+                  hasDrawnVisual = true;
+                  break;
+                }
+              }
+            } catch (e) {
+              hasDrawnVisual = true;
+            }
+          } else {
+            hasDrawnVisual = true;
+          }
+        } else {
+          hasDrawnVisual = true;
+        }
       }
     }
   }
@@ -136,6 +175,26 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
     }
   }
 
+  const chartIssues = [];
+  if (window.Chart && window.Chart.instances) {
+    const charts = Object.values(window.Chart.instances);
+    if (charts.length >= 2) {
+      for (const ch of charts) {
+        const xType = ch && ch.options && ch.options.scales && ch.options.scales.x && ch.options.scales.x.type;
+        if (xType === 'category') {
+          chartIssues.push('Chart uses category x-axis instead of linear {x, y} numeric scatter/line.');
+        }
+        if (ch && ch.canvas) {
+          const cr = ch.canvas.getBoundingClientRect();
+          if (isVisibleInLayout(ch.canvas) && (cr.width < 160 || cr.height < 110)) {
+            chartIssues.push(`Chart canvas too small (${Math.round(cr.width)}x${Math.round(cr.height)}px).`);
+          }
+        }
+      }
+    }
+  }
+
+  const hasHorizontalOverflow = document.documentElement.scrollWidth - window.innerWidth > 32;
   const hasInvalidNumbers = /\b(NaN|Infinity|undefined)\b/.test(bodyText);
 
   return {
@@ -143,6 +202,8 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
     hasRawDoubleDollar,
     hasRawInlineDollarLatex,
     hasInvalidNumbers,
+    hasHorizontalOverflow,
+    chartIssues: Array.from(new Set(chartIssues)),
     katexNodes,
     katexErrors,
     canvasCount: canvases.length,
@@ -153,7 +214,8 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
   };
 }"""
 
-_INTERACTION_CHECK_JS = r"""() => {
+_INTERACTION_CHECK_JS = r"""async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const sliders = Array.from(document.querySelectorAll('input[type="range"]')).slice(0, 2);
   for (const sl of sliders) {
     const min = parseFloat(sl.min || '0');
@@ -163,10 +225,43 @@ _INTERACTION_CHECK_JS = r"""() => {
     sl.dispatchEvent(new Event('input', { bubbles: true }));
     sl.dispatchEvent(new Event('change', { bubbles: true }));
   }
+
+  const presetSel = document.querySelector('select');
+  if (presetSel && presetSel.options && presetSel.options.length > 1) {
+    presetSel.selectedIndex = 1;
+    presetSel.dispatchEvent(new Event('change', { bubbles: true }));
+    await sleep(120);
+  }
+
   const btn = document.querySelector('button');
   if (btn) btn.click();
+
+  let toggleFailed2D = false;
+  const view2dBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+    /\b2D\b/i.test(b.textContent || '')
+  );
+  if (view2dBtn) {
+    view2dBtn.click();
+    await sleep(220);
+    const has2DVisible = Array.from(document.querySelectorAll('canvas')).some((c) => {
+      const r = c.getBoundingClientRect();
+      return r.width >= 200 && r.height >= 150 && getComputedStyle(c).display !== 'none';
+    });
+    if (!has2DVisible) {
+      toggleFailed2D = true;
+    }
+    const view3dBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      /\b3D\b/i.test(b.textContent || '')
+    );
+    if (view3dBtn) view3dBtn.click();
+    await sleep(120);
+  }
+
   const bodyText = document.body ? (document.body.innerText || '') : '';
-  return /\b(NaN|Infinity|undefined)\b/.test(bodyText);
+  return {
+    hasInvalidNumbers: /\b(NaN|Infinity|undefined)\b/.test(bodyText),
+    toggleFailed2D,
+  };
 }"""
 
 
@@ -193,7 +288,70 @@ def _format_page_error(err: Exception) -> str:
     return str(err)
 
 
+_INLINE_SCRIPT_RE = re.compile(
+    r"<script(?![^>]*\bsrc\s*=)(?![^>]*\bid\s*=\s*[\"']sim-helpers[\"'])(?![^>]*\btype\s*=\s*[\"'](?:importmap|module)[\"'])[^>]*>([\s\S]*?)</script\s*>",
+    flags=re.IGNORECASE,
+)
+
+
+def _extract_code_context(code: str, line_no: int, radius: int = 4) -> str:
+    """Return a +/-4 line excerpt around a failing JS line for exact Stage 2 repair."""
+    lines = code.splitlines()
+    if not lines:
+        return ""
+    start = max(1, line_no - radius)
+    end = min(len(lines), line_no + radius)
+    return "\n".join(
+        f"{'>>>' if idx == line_no else '   '} {idx:4d} | {lines[idx - 1]}"
+        for idx in range(start, end + 1)
+    )
+
+
+def _run_static_checks(html: str, declared_libraries: list[str]) -> list[str]:
+    """Run fast Node syntax check and static CSP checks before launching Playwright."""
+    errors: list[str] = []
+    for idx, match in enumerate(_INLINE_SCRIPT_RE.finditer(html), start=1):
+        js_code = match.group(1)
+        if not js_code.strip():
+            continue
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as tmp:
+                tmp.write(js_code)
+                tmp_path = Path(tmp.name)
+            proc = subprocess.run(
+                ["node", "--check", str(tmp_path)],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if proc.returncode != 0:
+                stderr = (proc.stderr or "").strip()
+                m_line = re.search(r":(\d+)\s*\n", stderr)
+                line_ctx = (
+                    "\n" + _extract_code_context(js_code, int(m_line.group(1)))
+                    if m_line
+                    else ""
+                )
+                errors.append(f"JS SyntaxError in inline <script #{idx}>: {stderr[:320]}{line_ctx}")
+        except FileNotFoundError:
+            pass
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
+
+        if "threejs" in declared_libraries and "FontLoader" in js_code:
+            errors.append(
+                "Three.js `FontLoader` is blocked by offline CSP. Use `CanvasTexture` on `THREE.Sprite` instead."
+            )
+    return errors
+
+
 def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: int) -> ValidationResult:
+    static_errors = _run_static_checks(html, declared_libraries)
+    if static_errors:
+        return ValidationResult(ok=False, errors=static_errors)
+
     from playwright.sync_api import sync_playwright
 
     expected_globals = [
@@ -204,6 +362,7 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
 
     page_errors: list[str] = []
     console_errors: list[str] = []
+    request_failures: list[str] = []
 
     with sync_playwright() as p:
         browser = _launch_browser(p)
@@ -214,13 +373,22 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
                 "console",
                 lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
             )
+            page.on(
+                "requestfailed",
+                lambda req: request_failures.append(req.url)
+                if not req.url.startswith(("data:", "blob:"))
+                else None,
+            )
 
             page.set_content(html, wait_until="load", timeout=20000)
             page.wait_for_timeout(wait_ms)
 
             dom = page.evaluate(_DOM_CHECK_JS, expected_globals)
-            interaction_has_nan = page.evaluate(_INTERACTION_CHECK_JS)
-            page.wait_for_timeout(150)
+            interaction = page.evaluate(_INTERACTION_CHECK_JS)
+            page.set_viewport_size({"width": 1024, "height": 768})
+            page.wait_for_timeout(120)
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_timeout(120)
         finally:
             browser.close()
 
@@ -229,13 +397,27 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
         errors.append(f"Uncaught pageerror: {err}")
     for err in dict.fromkeys(console_errors):
         errors.append(f"console.error: {err}")
+    for url in dict.fromkeys(request_failures):
+        errors.append(f"Network/CSP requestfailed: {url}")
 
     missing_globals: list[str] = dom["missingGlobals"]
     if missing_globals:
         errors.append(f"Declared library globals missing: {', '.join(missing_globals)}")
 
-    if dom["hasInvalidNumbers"] or interaction_has_nan:
+    if dom["hasInvalidNumbers"] or interaction.get("hasInvalidNumbers"):
         errors.append("Simulation displayed 'NaN', 'Infinity', or 'undefined' in page text.")
+
+    if interaction.get("toggleFailed2D"):
+        errors.append(
+            "Toggling 3D -> 2D view left the 2D canvas invisible or collapsed (< 200x150 px). "
+            "Ensure `setViewMode()` calls `resizeActiveView()` and renders immediately."
+        )
+
+    for issue in dom.get("chartIssues") or []:
+        errors.append(issue)
+
+    if dom.get("hasHorizontalOverflow"):
+        errors.append("Page has horizontal scroll overflow at 1280px desktop width.")
 
     if "katex" in declared_libraries:
         if dom["hasRawDoubleDollar"]:

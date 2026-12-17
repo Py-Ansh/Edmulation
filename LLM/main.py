@@ -55,6 +55,8 @@ def health() -> HealthResponse:
         status="ok",
         model=settings.model_name,
         web_search_enabled=settings.enable_web_search,
+        api_keys_configured=len(settings.gemini_api_keys),
+        thinking_level=settings.thinking_level,
     )
 
 

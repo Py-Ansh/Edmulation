@@ -89,6 +89,22 @@ class Phase3Tests(unittest.TestCase):
         self.assertFalse(res.ok)
         self.assertIn("collapsed", "\n".join(res.errors).lower())
 
+    def test_static_js_syntax_error_returns_exact_line_excerpt(self) -> None:
+        syntax_broken = """<!DOCTYPE html><html><head></head><body>
+          <canvas id="sim" width="300" height="200"></canvas>
+          <script>
+            const a = 1;
+            const bad = { x: ;
+            const b = 2;
+          </script>
+        </body></html>"""
+        html, _ = inject_security_and_libraries(syntax_broken, [])
+        res = self.validator.validate(html, [])
+        self.assertFalse(res.ok)
+        joined = "\n".join(res.errors)
+        self.assertIn("SyntaxError", joined)
+        self.assertIn(">>>", joined)
+
     def test_playwright_catches_csp_blocked_fetch(self) -> None:
         net_body = """<!DOCTYPE html><html><head></head><body>
           <canvas id="sim" width="300" height="200"></canvas>

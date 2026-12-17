@@ -39,15 +39,98 @@ def extract_raw_html(text: str) -> str:
 
 
 def _resolve_stage2_libraries(brief: KnowledgeBrief) -> list[str]:
-    """Derive library names from the Stage 1 brief so all required globals are preloaded."""
+    """Derive library names from the Stage 1 brief and detailed blueprint."""
     libs = list(brief.recommended_libraries or [])
+    spec = brief.detailed_prompt or ""
     if brief.equations and "katex" not in libs:
         libs.append("katex")
     if brief.visualization.graphs and "chartjs" not in libs:
         libs.append("chartjs")
+    if (
+        ("THREE." in spec or "OrbitControls" in spec or "threejs" in spec.lower())
+        and "threejs" not in libs
+    ):
+        libs.append("threejs")
     if not libs:
         libs = ["katex"]
     return libs
+
+
+_STAGE2_SYSTEM_TEMPLATE = r"""You are a principal scientific simulation web engineer and 3D technical artist.
+Implement the Stage 1 blueprint as ONE studio-grade, physically accurate, bug-free standalone HTML5 file.
+
+=== 1. OUTPUT & SECURITY CONTRACT (NON-NEGOTIABLE) ===
+- Output RAW HTML ONLY: start with `<!DOCTYPE html>` and end with `</html>`. No prose, no JSON wrapper, no markdown fences.
+- NEVER write `<script src=...>` or `<link href=...>`. NEVER reference Tailwind CDN, FontAwesome CDN, Google Fonts, or external images/HDRIs/fonts.
+- NEVER call `fetch`, `XMLHttpRequest`, `WebSocket`, or `import(...)`.
+- Write ALL styling in pure CSS3 inside `<style>` and ALL icons as clean inline `<svg>` or Unicode symbols.
+
+=== 2. ZERO-CRASH JAVASCRIPT RULES (PREVENT ATTEMPT-1 ERRORS) ===
+1. **Strict `fmt()` Rule (Zero `undefined.toFixed` Crashes):**
+   Define these exact helpers at the top of `<script>` and NEVER call `.toFixed(` anywhere else in the file:
+   ```js
+   const fmt = (v, d = 2, fallback = '0.00') => {
+     const n = Number(v);
+     return Number.isFinite(n) ? n.toFixed(d) : fallback;
+   };
+   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+   ```
+2. **Strict `String.raw` Rule for KaTeX (Zero `SyntaxError: Invalid or unexpected token`):**
+   ALWAYS pass LaTeX using `String.raw` template literals (e.g., `katex.render(String.raw`\frac{d^2\theta}{dt^2} + \frac{g}{L}\sin\theta = 0`, el, { displayMode: true, throwOnError: false })`). NEVER put raw LaTeX inside `'...'` or `"..."` strings.
+3. **No Raw Line Breaks in Quoted Strings:** Always use `\n` explicitly in CSV generation (`rows.join('\n')`).
+4. **Zero Raw `$` or `$$` in Visible UI Text:** Never write `$m$`, `$\theta$`, or `$$...$$` in labels, sliders, HUD, cards, tables, presets, or Chart.js titles/axes/tooltips. Use Unicode (`θ`, `ω`, `λ`, `ζ`, `μ`, `Δ`, `°`, `²`).
+5. **Mandatory Top-to-Bottom Script Order (Follow Exactly):**
+   Write `<script>` strictly in this order so every variable/key exists before it is referenced:
+   (1) Safe helpers (`fmt`, `clamp`, `makeCanvasTexture`, `makeLabelSprite`)
+   (2) `DEFAULT_PARAMS`, `PRESETS` (every preset specifies ALL keys in `DEFAULT_PARAMS`), `PARAMS`
+   (3) Pure Physics/Chemistry/Math Kernel (`createInitialState`, `stepPhysics(dt)`, `computeDerived`) — ZERO DOM or THREE calls inside
+   (4) 3D Three.js r187 Studio Module (`init3D`, `sync3D`, `setCameraPreset`, `resize3D`)
+   (5) 2D Scientific Canvas Module (`init2D`, `render2D`, `resize2D`)
+   (6) Chart.js 4.6.3 4-Graph Module (`initCharts`, `pushHistoryPoint`, `updateCharts`, `clearCharts`)
+   (7) UI, HUD, Comparison Table, KaTeX, Presets, Save/Load, PNG Snapshot & CSV Export
+   (8) `DOMContentLoaded` bootstrap, `ResizeObserver`, `setViewMode('3d'|'2d')`, and ONE `requestAnimationFrame` loop with fixed-`dt` accumulator (`acc += Math.min(rawDt, 0.05) * playbackSpeed`).
+
+=== 3. THREE.JS r187 STUDIO REALISM CONTRACT ===
+- `THREE`, `THREE.OrbitControls`, and `THREE.RoomEnvironment` are preloaded on `window` before `DOMContentLoaded` fires.
+- **Mandatory Renderer & Studio IBL Setup:**
+  - `renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });`
+  - `renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));`
+  - `renderer.outputColorSpace = THREE.SRGBColorSpace;`
+  - `renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;`
+  - `renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;`
+  - Studio IBL reflections:
+    `const pmrem = new THREE.PMREMGenerator(renderer);`
+    `scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;`
+    `pmrem.dispose();`
+  - 3-point lighting: `HemisphereLight` + shadow-casting key `DirectionalLight` (2048x2048 shadow map, tight shadow frustum around apparatus, `shadow.bias = -0.0005`) + subtle cool rim `DirectionalLight`.
+- **Believable Lab Apparatus & Coherent Assembly:**
+  - Follow Stage 1's CAD Assembly Table coordinates exactly. Group sub-assemblies into `THREE.Group` hierarchies so parts move cohesively and NEVER float or clip.
+  - Generate at least 2 procedural `CanvasTexture`s (e.g., graduated lab scale/ruler, slate bench grid, brushed aluminum grain, gauge face) with `texture.colorSpace = THREE.SRGBColorSpace`.
+  - For glass/beakers/lenses in r187: use `MeshPhysicalMaterial({ color: 0xe0f2fe, roughness: 0.06, metalness: 0.0, transmission: 0.88, thickness: 0.35, ior: 1.5, clearcoat: 1.0, transparent: true, opacity: 1.0 })` plus thin rim rings (`TorusGeometry`) so glass refracts and reads crisply.
+  - For 3D floating labels: render crisp high-DPI text onto a `CanvasTexture` and attach to a `THREE.Sprite` (NEVER `FontLoader`, which is blocked by CSP).
+  - For 3D trajectories: pre-allocate a fixed-size `Float32Array(MAX_TRAIL * 3)` in `BufferGeometry`, update in place, and call `geom.setDrawRange(0, count)` + `posAttr.needsUpdate = true`.
+
+=== 4. SYNCED 2D CANVAS & ZERO-GLITCH 3D <-> 2D SWITCHING ===
+- Wrap the main viewport in `<div class="viewport-stage">` with CSS `position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%; height: 540px; min-height: 480px; overflow: hidden; border-radius: 12px;`.
+- Place `#view-3d` and `#view-2d` as `position: absolute; inset: 0; width: 100%; height: 100%;` children.
+- Implement ONE canonical `resizeActiveView()` called on `DOMContentLoaded`, `ResizeObserver`, `window.resize`, AND inside `setViewMode(mode)`:
+  - For 3D: `const w = stage.clientWidth, h = stage.clientHeight; if (w < 10 || h < 10) return; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); renderer.render(scene, camera);`
+  - For 2D: `canvas2d.width = Math.round(w * dpr); canvas2d.height = Math.round(h * dpr); canvas2d.style.width = w + 'px'; canvas2d.style.height = h + 'px';` and ALWAYS start `render2D()` with `ctx.setTransform(dpr, 0, 0, dpr, 0, 0);`.
+- Inside `setViewMode(mode)`, toggle `.hidden` (`display: none`), call `resizeActiveView()`, and immediately render one frame. Never reset physics state when toggling views!
+
+=== 5. CHART.JS 4.6.3 4-GRAPH CONTRACT ===
+- Wrap every Chart.js `<canvas>` inside `<div class="chart-wrap">` with CSS `position: relative; height: 240px; width: 100%;`.
+- Use `type: 'scatter'` with `showLine: true`, `scales: { x: { type: 'linear', ... }, y: { type: 'linear', ... } }`, `animation: false`, `responsive: true`, `maintainAspectRatio: false`.
+- NEVER use `data.labels` or category axes. Populate `datasets[i].data` with `{ x: Number, y: Number }` points from ONE shared `HISTORY` array (max 800 points). Update via `chart.update('none')`.
+
+=== 6. PURE CSS3 DARK-GLASS LAYOUT STANDARD ===
+- Background `#050507`, glass card `background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.09); border-radius: 12px; backdrop-filter: blur(12px);`.
+- Header: `min-height: 56px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px;` with `white-space: nowrap` compact buttons.
+- Main grid: `display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px;` (collapsing cleanly below 960px).
+- Apply `font-variant-numeric: tabular-nums;` to all HUD values, slider readouts, summary cards, and comparison cells.
+
+PRELOADED LIBRARIES:
+__LIBRARY_CATALOG__"""
 
 
 def build_stage2_system_prompt(recommended_libraries: list[str] | None = None) -> str:
@@ -56,24 +139,7 @@ def build_stage2_system_prompt(recommended_libraries: list[str] | None = None) -
     if "katex" not in selected:
         selected.append("katex")
     catalog_text = render_catalog_prompt(selected=selected)
-
-    return f"""You are a senior scientific simulation web engineer.
-Implement the complete specification prompt provided by the user as ONE standalone, bug-free HTML5 file.
-
-OUTPUT FORMAT & SECURITY RULES (CRITICAL):
-1. Output RAW HTML ONLY — start directly with `<!DOCTYPE html>` and end with `</html>`. Do NOT wrap in JSON or prose.
-2. NEVER write `<script src=...>` or `<link href=...>` tags (do NOT include Tailwind CDN, FontAwesome CDN, or external stylesheets/scripts). The server automatically injects CSP and the pinned scripts/styles for the preloaded libraries below.
-3. Because Tailwind CDN and FontAwesome CDN are NOT loaded under strict CSP (`connect-src 'none'`), write all layout, dark-glass cards (`.glass-card`, `.glass-input`, `.btn-white`, `.btn-secondary-glass`), responsive grids, and icons using **pure CSS3** and inline SVG or clean Unicode symbols (never rely on Tailwind utility classes or `fa-*` icon classes).
-4. NEVER make network requests (`fetch`, `XMLHttpRequest`, `WebSocket`).
-5. **CSS Layout & Canvas Sizing (CRITICAL — Prevent 0px Collapse):**
-   - Never let a flex column shrink your main viewport! Give the main simulation canvas container explicit `flex: 0 0 auto; flex-shrink: 0; min-height: 460px; height: 520px; width: 100%;` (before summary cards and charts below it) so `clientWidth` and `clientHeight` are ALWAYS >= 460px before Three.js or 2D Canvas initializes.
-   - Give `<header>` `min-height: 56px; height: auto; flex-wrap: wrap; gap: 0.5rem;` and compact `white-space: nowrap;` buttons so the top bar never crowds or wraps awkwardly at 1280px width.
-6. Wait for `DOMContentLoaded` before initializing `THREE`, `Chart`, and `katex.render(...)`. Ensure 3D apparatus pieces share coherent heights and alignment with `OrbitControls.target` aimed at the center of the experiment, and make all 4 Chart.js graphs use `{{x, y}}` numeric points with `scales.x.type = 'linear'` and `animation: false`. Always guard `.toFixed()` calls with `Number.isFinite(Number(v))` (especially inside `requestAnimationFrame`, HUD readouts, and Chart.js tick/tooltip callbacks) so `undefined.toFixed` can never throw.
-7. **ZERO Raw `$` or `$$` in Visible UI Text (CRITICAL):**
-   Never write `$m$`, `$k$`, `$\zeta$`, `$\lambda$`, or `$$...$$` anywhere inside parameter labels, slider headers, HUD metrics, summary cards, comparison tables, or Chart.js titles/axes/tooltips. Always write plain Unicode symbols (`Mass (m)`, `Wavelength (λ)`, `Damping Ratio (ζ)`), and render equations exclusively via `katex.render(latex, elem, {{ displayMode: true, throwOnError: false }})`.
-
-PRELOADED LIBRARIES (already available globally when your inline <script> runs):
-{catalog_text}"""
+    return _STAGE2_SYSTEM_TEMPLATE.replace("__LIBRARY_CATALOG__", catalog_text)
 
 
 class Stage2BuildError(RuntimeError):
@@ -97,17 +163,20 @@ def build_stage2_messages(
     brief: KnowledgeBrief,
     examples: list[dict] | None = None,  # unused: Stage 1 detailed_prompt is self-contained
 ) -> list[dict[str, str]]:
-    """Construct Stage 2 prompt directly from Stage 1's detailed specification prompt."""
+    """Construct Stage 2 prompt directly from Stage 1's detailed blueprint prompt."""
     spec_text = brief.detailed_prompt.strip()
     if spec_text:
         prompt = (
+            "Follow this Stage 1 engineering blueprint as the primary source of truth for 3D coordinates, "
+            "materials, 2D canvas rendering, JS state/parameter keys, presets, and 4 linear-axis charts:\n\n"
             f"{spec_text}\n\n"
             "---\n"
-            "Structured physics reference (equations, parameters, numerical dt):\n"
-            f"{brief.model_dump_json(exclude={'detailed_prompt'}, indent=2)}\n\n"
-            "Implement EVERY requirement in the specification prompt above cleanly using pure CSS3 "
-            "(no Tailwind CDN or FontAwesome CDN) and the preloaded global libraries. "
-            "Output ONLY the raw HTML document starting with <!DOCTYPE html> and ending with </html>."
+            "Canonical equations & SI units reference (from Stage 1 JSON):\n"
+            f"{brief.model_dump_json(include={'topic', 'equations', 'numerical_method'}, indent=2)}\n\n"
+            "Implement EVERY section faithfully in ONE self-contained raw HTML5 document starting with "
+            "`<!DOCTYPE html>` and ending with `</html>`. Remember: `fmt()` for all decimals, `String.raw` "
+            "for all KaTeX strings, Three.js r187 with `RoomEnvironment` IBL, linear `{x, y}` Chart.js graphs, "
+            "and synced 3D <-> 2D resize."
         )
     else:
         prompt = (
@@ -191,12 +260,15 @@ def run_stage2(
                 {
                     "role": "user",
                     "content": (
-                        "The simulation HTML failed headless browser checks with these errors:\n"
+                        "The simulation HTML failed validation checks with these exact errors:\n"
                         f"{error_bullets}\n\n"
-                        "Fix every error above (check DOMContentLoaded init order, KaTeX rendering, "
-                        "OrbitControls/Chart initialization, zero NaN values, slider/button handlers, "
-                        "and non-blank canvas/chart height) while keeping the full specification intact. "
-                        "Return ONLY the corrected raw HTML document starting with <!DOCTYPE html> "
+                        "Fix every error above carefully:\n"
+                        "- For JS SyntaxError: inspect the exact lines shown, use `String.raw\\`...\\`` for all LaTeX, "
+                        "and keep `\\n` escaped inside quoted CSV strings.\n"
+                        "- For runtime `.toFixed` / `undefined`: use `fmt(val, decimals)` and define `DEFAULT_PARAMS`, `PRESETS`, `PARAMS`, `STATE` cleanly.\n"
+                        "- For KaTeX / `$symbol$` leaks: replace any inline `$m$` / `$$` in UI text with Unicode `(m)` and call `katex.render(String.raw\\`...\\`, el)`.\n"
+                        "- For blank/collapsed canvas or Chart errors: use Three.js r187 `RoomEnvironment` + `preserveDrawingBuffer: true`, explicit `flex-shrink: 0; min-height: 480px;` on viewport, and Chart.js `type: 'scatter'` with `scales.x.type = 'linear'`.\n\n"
+                        "Return ONLY the complete corrected raw HTML document starting with <!DOCTYPE html> "
                         "and ending with </html>."
                     ),
                 },

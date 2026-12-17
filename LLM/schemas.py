@@ -125,6 +125,8 @@ class HealthResponse(BaseModel):
     status: str
     model: str
     web_search_enabled: bool
+    api_keys_configured: int = 0
+    thinking_level: str = "HIGH"
 
 
 class Stage2Output(BaseModel):
