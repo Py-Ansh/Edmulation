@@ -22,7 +22,7 @@ from LLM.schemas import KnowledgeBrief, Stage2Output
 from LLM.stage2 import run_stage2
 from LLM.tests.test_phase1 import FakeLLMClient, _valid_brief_dict
 from LLM.tests.test_phase2 import _valid_stage2_html
-from LLM.validator import PlaywrightValidator
+from LLM.validator import PlaywrightValidator, ValidationResult
 
 
 class Phase4Tests(unittest.TestCase):
@@ -143,6 +143,9 @@ class Phase4Tests(unittest.TestCase):
         self.assertNotIn("allow-same-origin", res.text)
         self.assertIn("/research", res.text)
         self.assertIn("/generate", res.text)
+        self.assertIn("/edit", res.text)
+        self.assertIn('id="imageInput"', res.text)
+        self.assertIn('id="editInput"', res.text)
 
     def test_gemma_client_retries_transient_503_and_falls_back(self) -> None:
         from LLM.client import GemmaClient
@@ -203,6 +206,258 @@ class Phase4Tests(unittest.TestCase):
         self.assertEqual(str(seen_configs[0][1].thinking_level).split(".")[-1].upper(), "HIGH")
         self.assertEqual(seen_configs[1][0], "gemma-4-31b-it")
         self.assertIsNone(seen_configs[1][1])
+
+    def test_config_loads_four_api_keys_and_good_models_first(self) -> None:
+        from LLM.config import get_settings
+
+        env = {
+            "GEMINI_API_KEY": "key-alpha",
+            "GEMINI_API_KEY_2": "key-beta",
+            "GEMINI_API_KEY_3": "key-gamma",
+            "GEMINI_API_KEY_4": "key-delta",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            settings = get_settings()
+
+        self.assertEqual(
+            settings.gemini_api_keys,
+            ("key-alpha", "key-beta", "key-gamma", "key-delta"),
+        )
+        self.assertEqual(settings.model_name, "gemini-4-hydrogen")
+        self.assertEqual(
+            settings.fallback_models,
+            ("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+        )
+
+    def test_client_rotates_all_keys_on_good_model_before_falling_back_to_flash_lite(self) -> None:
+        from LLM.client import GemmaClient
+
+        attempts: list[tuple[str, str]] = []
+
+        class MockModels:
+            def __init__(self, key_label: str) -> None:
+                self.key_label = key_label
+
+            def generate_content(self, *, model, contents, config):
+                attempts.append((model, self.key_label))
+                if model == "gemini-4-hydrogen" and self.key_label == "k1":
+                    raise RuntimeError("503 UNAVAILABLE: high demand")
+                if model == "gemini-4-hydrogen" and self.key_label == "k2":
+                    return type("Resp", (), {"text": "hydrogen-k2-ok"})()
+                raise RuntimeError("unexpected model fallback")
+
+        client = GemmaClient(
+            api_keys=("k1", "k2", "k3", "k4"),
+            model="gemini-4-hydrogen",
+            fallback_models=("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+            max_retries=1,
+        )
+        client._clients_by_key = {
+            k: type("MockGenAI", (), {"models": MockModels(k)})()
+            for k in ("k1", "k2", "k3", "k4")
+        }
+
+        out = client.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
+        self.assertEqual(out, "hydrogen-k2-ok")
+        self.assertEqual(
+            attempts,
+            [("gemini-4-hydrogen", "k1"), ("gemini-4-hydrogen", "k2")],
+        )
+
+        # Also prove flash-lite runs ONLY after good models fail across all configured keys.
+        full_trace: list[tuple[str, str]] = []
+
+        class EscalatingModels:
+            def __init__(self, key_label: str) -> None:
+                self.key_label = key_label
+
+            def generate_content(self, *, model, contents, config):
+                full_trace.append((model, self.key_label))
+                if model != "gemini-3.5-flash-lite":
+                    raise RuntimeError("429 RESOURCE_EXHAUSTED: busy")
+                return type("Resp", (), {"text": f"lite-{self.key_label}"})()
+
+        client2 = GemmaClient(
+            api_keys=("k1", "k2"),
+            model="gemini-4-hydrogen",
+            fallback_models=("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+            max_retries=1,
+        )
+        client2._clients_by_key = {
+            k: type("MockGenAI", (), {"models": EscalatingModels(k)})()
+            for k in ("k1", "k2")
+        }
+        out2 = client2.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
+        self.assertEqual(out2, "lite-k1")
+        self.assertEqual(
+            full_trace,
+            [
+                ("gemini-4-hydrogen", "k1"),
+                ("gemini-4-hydrogen", "k2"),
+                ("gemini-3.6-flash", "k1"),
+                ("gemini-3.6-flash", "k2"),
+                ("gemini-3.8-flash", "k1"),
+                ("gemini-3.8-flash", "k2"),
+                ("gemini-3.5-flash-lite", "k1"),
+            ],
+        )
+
+    def test_playwright_errors_saved_in_sqlite_and_injected_into_stage2_prompts(self) -> None:
+        from LLM.error_memory import get_top_error_pitfalls
+
+        brief = KnowledgeBrief.model_validate(_valid_brief_dict())
+        good_html = _valid_stage2_html()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "errors.db"
+            fail_validator = type(
+                "FailOnceValidator",
+                (),
+                {
+                    "calls": 0,
+                    "validate": lambda self, html, libs: (
+                        setattr(self, "calls", self.calls + 1),
+                        ValidationResult(
+                            ok=self.calls > 2,
+                            errors=["Uncaught pageerror: ReferenceError: ctx is not defined | at render2D (about:blank:394:48)"],
+                        )
+                        if self.calls <= 2
+                        else ValidationResult(ok=True),
+                    )[1],
+                },
+            )()
+
+            fake1 = FakeLLMClient([good_html, good_html, good_html])
+            res1 = run_stage2(brief=brief, client=fake1, validator=fail_validator, max_attempts=3, db_path=db_path)
+            self.assertEqual(res1.attempts, 3)
+
+            pitfalls = get_top_error_pitfalls(limit=5, db_path=db_path)
+            self.assertEqual(len(pitfalls), 1)
+            self.assertEqual(pitfalls[0]["occurrence_count"], 2)
+            self.assertIn("ReferenceError: ctx is not defined", pitfalls[0]["error_signature"])
+
+            # Next run automatically injects recorded SQLite pitfalls into Stage 2 prompt.
+            fake2 = FakeLLMClient([good_html])
+            pass_validator = type("PassValidator", (), {"validate": lambda self, html, libs: ValidationResult(ok=True)})()
+            run_stage2(brief=brief, client=fake2, validator=pass_validator, max_attempts=2, db_path=db_path)
+            injected_prompt = fake2.calls[0]["messages"][0]["content"]
+            self.assertIn("PAST PLAYWRIGHT VALIDATION PITFALLS", injected_prompt)
+            self.assertIn("[seen 2x]", injected_prompt)
+            self.assertIn("ReferenceError: ctx is not defined", injected_prompt)
+
+            # Verify GET /errors reads the DB cleanly.
+            with patch.dict(os.environ, {"PLAYWRIGHT_ERROR_DB_PATH": str(db_path)}):
+                res_api = TestClient(app).get("/errors")
+                self.assertEqual(res_api.status_code, 200)
+                self.assertEqual(res_api.json()["pitfalls"][0]["occurrence_count"], 2)
+
+    def test_image_upload_passed_to_stage1_and_generate_endpoints(self) -> None:
+        import base64
+        from LLM.main import get_html_validator, get_llm_client
+
+        # 1x1 transparent PNG bytes
+        png_bytes = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        )
+        png_b64 = base64.b64encode(png_bytes).decode("ascii")
+        brief_json = json.dumps(_valid_brief_dict())
+        stage2_html = _valid_stage2_html()
+
+        fake = FakeLLMClient([brief_json, brief_json, stage2_html])
+        pass_validator = type("PassValidator", (), {"validate": lambda self, html, libs: ValidationResult(ok=True)})()
+        app.dependency_overrides[get_llm_client] = lambda: fake
+        app.dependency_overrides[get_html_validator] = lambda: pass_validator
+        try:
+            client = TestClient(app)
+            res_research = client.post(
+                "/research",
+                json={"topic": "", "image": {"mime_type": "image/png", "data": f"data:image/png;base64,{png_b64}"}},
+            )
+            self.assertEqual(res_research.status_code, 200)
+            self.assertIn("UPLOADED REFERENCE IMAGE", fake.calls[0]["messages"][0]["content"])
+            self.assertEqual(fake.calls[0]["messages"][0]["images"][0]["mime_type"], "image/png")
+
+            res_gen = client.post(
+                "/generate",
+                json={"topic": "Explain pendulum diagram", "image": {"mime_type": "image/png", "data": png_b64}},
+            )
+            self.assertEqual(res_gen.status_code, 200)
+            self.assertEqual(fake.calls[1]["messages"][0]["images"][0]["mime_type"], "image/png")
+            # Stage 2 receives Stage 1's blueprint without re-sending image binary.
+            self.assertNotIn("images", fake.calls[2]["messages"][0])
+
+            # Reject invalid mime type cleanly.
+            bad_mime = client.post(
+                "/research",
+                json={"topic": "pendulum", "image": {"mime_type": "image/svg+xml", "data": png_b64}},
+            )
+            self.assertEqual(bad_mime.status_code, 422)
+        finally:
+            app.dependency_overrides.clear()
+
+        # Verify GemmaClient encodes image bytes into Google GenAI Part.from_bytes parts.
+        from LLM.client import GemmaClient
+
+        seen_parts = []
+
+        class MultimodalFakeModels:
+            def generate_content(self, *, model, contents, config):
+                seen_parts.append(list(contents[0].parts))
+                return type("Resp", (), {"text": "analyzed"})()
+
+        gemma = GemmaClient(api_key="test-key", model="gemini-4-hydrogen", fallback_models=())
+        gemma._client = type("FakeGenAI", (), {"models": MultimodalFakeModels()})()
+        out = gemma.generate(
+            "sys",
+            [{"role": "user", "content": "Explain", "images": [{"mime_type": "image/png", "data": png_b64}]}],
+        )
+        self.assertEqual(out, "analyzed")
+        self.assertEqual(len(seen_parts[0]), 2)
+        self.assertEqual(seen_parts[0][1].inline_data.mime_type, "image/png")
+        self.assertEqual(seen_parts[0][1].inline_data.data, png_bytes)
+
+    def test_edit_simulation_text_only_endpoint_updates_and_validates_html(self) -> None:
+        from LLM.main import get_html_validator, get_llm_client
+
+        initial_html, _ = inject_security_and_libraries(_valid_stage2_html(), ["chartjs", "katex"])
+        edited_raw = (
+            "<!DOCTYPE html><html><head><title>Edited Pendulum</title></head>"
+            "<body><h1>Edited Gold Pendulum</h1><canvas id='sim'></canvas>"
+            "<script>const color = 'gold';</script></body></html>"
+        )
+        fake = FakeLLMClient([edited_raw])
+        pass_validator = type("PassValidator", (), {"validate": lambda self, html, libs: ValidationResult(ok=True)})()
+        app.dependency_overrides[get_llm_client] = lambda: fake
+        app.dependency_overrides[get_html_validator] = lambda: pass_validator
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir, patch.dict(
+                os.environ, {"PLAYWRIGHT_ERROR_DB_PATH": str(Path(tmpdir) / "edit_errors.db")}
+            ):
+                client = TestClient(app)
+                res = client.post(
+                    "/edit?debug=true",
+                    json={
+                        "instruction": "Make the pendulum bob gold",
+                        "current_html": initial_html,
+                        "title": "Simple Pendulum",
+                        "explanation": "Updated pendulum",
+                        "equations": ["\\theta'' = -\\frac{g}{L}\\sin\\theta"],
+                        "libraries": ["chartjs", "katex"],
+                    },
+                )
+            self.assertEqual(res.status_code, 200)
+            body = res.json()
+            self.assertIn("Edited Gold Pendulum", body["html"])
+            self.assertIn("Content-Security-Policy", body["html"])
+            self.assertNotIn("images", fake.calls[0]["messages"][0])
+            sent_prompt = fake.calls[0]["messages"][0]["content"]
+            self.assertIn("Make the pendulum bob gold", sent_prompt)
+            # Server-injected sim-helpers boilerplate was stripped before sending current_html to LLM.
+            self.assertNotIn("function rk4(", sent_prompt)
+            self.assertEqual(body["attempt_logs"][0]["stage"], "stage2_edit_validate")
+            self.assertTrue(body["attempt_logs"][0]["ok"])
+        finally:
+            app.dependency_overrides.clear()
 
 
 if __name__ == "__main__":

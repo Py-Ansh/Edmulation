@@ -235,12 +235,11 @@
         <form id="topicForm">
           <div class="field-row">
             <div class="input-group">
-              <label for="topicInput">Science or math topic</label>
+              <label for="topicInput">Science or math topic (or describe the uploaded image)</label>
               <input
                 id="topicInput"
                 name="topic"
                 type="text"
-                required
                 minlength="2"
                 maxlength="300"
                 autocorrect="off"
@@ -250,6 +249,14 @@
             </div>
             <button id="researchBtn" type="button" class="secondary">Test Research (Stage 1)</button>
             <button id="generateBtn" type="submit" class="primary">Build Simulation (Stage 1 + 2)</button>
+          </div>
+          <div class="field-row" style="margin-top:0.75rem;align-items:center;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.65rem;">
+              <label for="imageInput" style="font-size:0.88rem;color:var(--muted);">Reference image (optional):</label>
+              <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="font-size:0.85rem;">
+              <img id="imagePreview" alt="Uploaded diagram preview" style="display:none;height:44px;width:auto;border-radius:6px;border:1px solid var(--border);">
+              <button id="clearImageBtn" type="button" class="chip" style="display:none;">Remove image</button>
+            </div>
           </div>
         </form>
 
@@ -287,6 +294,19 @@
             title="Generated interactive simulation preview"
             sandbox="allow-scripts"
           ></iframe>
+          <div id="editBar" class="field-row" style="margin-top:0.85rem;padding-top:0.85rem;border-top:1px solid var(--border);">
+            <div class="input-group">
+              <label for="editInput">Edit this simulation (text-only follow-up prompt)</label>
+              <input
+                id="editInput"
+                type="text"
+                maxlength="2000"
+                placeholder="Build a simulation first, then describe a change (e.g. add a friction toggle, change colors)..."
+                disabled
+              >
+            </div>
+            <button id="editBtn" type="button" class="primary" disabled>Apply Edit</button>
+          </div>
         </div>
 
         <div id="panelBrief" class="panel" role="tabpanel" aria-labelledby="tabBrief" hidden>
@@ -323,9 +343,19 @@
     const briefRaw = document.getElementById('briefRaw');
     const logsPre = document.getElementById('logsPre');
     const htmlPre = document.getElementById('htmlPre');
+    const imageInput = document.getElementById('imageInput');
+    const imagePreview = document.getElementById('imagePreview');
+    const clearImageBtn = document.getElementById('clearImageBtn');
+    const editInput = document.getElementById('editInput');
+    const editBtn = document.getElementById('editBtn');
 
     let latestHtml = '';
     let latestTitle = 'simulation';
+    let latestExplanation = 'Updated interactive simulation.';
+    let latestEquations = [];
+    let latestLibraries = [];
+    let latestBrief = null;
+    let uploadedImage = null;
 
     const tabs = [
       { btn: document.getElementById('tabSim'), panel: document.getElementById('panelSim') },
@@ -353,7 +383,40 @@
     function setBusy(busy) {
       researchBtn.disabled = busy;
       generateBtn.disabled = busy;
+      editBtn.disabled = busy || !latestHtml;
+      editInput.disabled = busy || !latestHtml;
     }
+
+    function clearSelectedImage() {
+      uploadedImage = null;
+      imageInput.value = '';
+      imagePreview.src = '';
+      imagePreview.style.display = 'none';
+      clearImageBtn.style.display = 'none';
+    }
+
+    imageInput.addEventListener('change', () => {
+      const file = imageInput.files && imageInput.files[0];
+      if (!file) {
+        clearSelectedImage();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const commaIdx = result.indexOf(',');
+        const b64 = commaIdx >= 0 ? result.slice(commaIdx + 1) : result;
+        uploadedImage = {
+          mime_type: file.type || 'image/png',
+          data: b64,
+        };
+        imagePreview.src = result;
+        imagePreview.style.display = 'inline-block';
+        clearImageBtn.style.display = 'inline-block';
+      };
+      reader.readAsDataURL(file);
+    });
+    clearImageBtn.addEventListener('click', clearSelectedImage);
 
     function setStatus(text, isError) {
       statusBar.textContent = text;
@@ -414,20 +477,22 @@
 
     async function runResearch() {
       const topic = topicInput.value.trim();
-      if (topic.length < 2) {
+      if (topic.length < 2 && !uploadedImage) {
         topicInput.focus();
-        setStatus('Please enter a topic with at least 2 characters.', true);
+        setStatus('Please enter a topic (at least 2 characters) or upload an image.', true);
         return;
       }
       setBusy(true);
       const t0 = performance.now();
-      setStatus(`Running Stage 1 research for "${topic}"…`, false);
+      setStatus(`Running Stage 1 research${uploadedImage ? ' (with uploaded image)' : ''}…`, false);
 
       try {
+        const payload = { topic };
+        if (uploadedImage) payload.image = uploadedImage;
         const res = await fetch('/research', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ topic }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -435,6 +500,7 @@
           return;
         }
         const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        latestBrief = data.brief;
         renderBrief(data.brief);
         activateTab(1);
         setStatus(`Stage 1 finished in ${secs}s (attempts: ${data.attempts}, web search: ${data.web_search_used}).`, false);
@@ -445,23 +511,44 @@
       }
     }
 
+    function applyGeneratedSimulation(data) {
+      latestHtml = data.html;
+      latestTitle = data.title || 'simulation';
+      latestExplanation = data.explanation || latestExplanation;
+      latestEquations = data.equations || [];
+      latestLibraries = data.libraries || [];
+      if (data.brief) latestBrief = data.brief;
+
+      simTitle.textContent = latestTitle;
+      simLibs.textContent = latestLibraries.join(', ') || 'none';
+      simLibs.style.display = 'inline-block';
+      simFrame.srcdoc = latestHtml;
+      downloadBtn.disabled = false;
+      editInput.disabled = false;
+      editBtn.disabled = false;
+      htmlPre.textContent = latestHtml;
+      if (data.brief) renderBrief(data.brief);
+    }
+
     async function runGenerate(e) {
       e.preventDefault();
       const topic = topicInput.value.trim();
-      if (topic.length < 2) {
+      if (topic.length < 2 && !uploadedImage) {
         topicInput.focus();
-        setStatus('Please enter a topic with at least 2 characters.', true);
+        setStatus('Please enter a topic (at least 2 characters) or upload an image.', true);
         return;
       }
       setBusy(true);
       const t0 = performance.now();
-      setStatus(`Running Stage 1 + Stage 2 + Playwright checks for "${topic}" (may take ~1-3 min)…`, false);
+      setStatus(`Running Stage 1 + Stage 2 + Playwright checks${uploadedImage ? ' (analyzing image)' : ''}…`, false);
 
       try {
+        const payload = { topic };
+        if (uploadedImage) payload.image = uploadedImage;
         const res = await fetch('/generate?debug=true', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ topic }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (data.attempt_logs) {
@@ -473,19 +560,62 @@
           return;
         }
         const secs = ((performance.now() - t0) / 1000).toFixed(1);
-        latestHtml = data.html;
-        latestTitle = data.title || topic;
-        simTitle.textContent = latestTitle;
-        simLibs.textContent = (data.libraries || []).join(', ') || 'none';
-        simLibs.style.display = 'inline-block';
-        simFrame.srcdoc = latestHtml;
-        downloadBtn.disabled = false;
-        htmlPre.textContent = latestHtml;
-        renderBrief(data.brief);
+        applyGeneratedSimulation(data);
         activateTab(0);
         setStatus(`Simulation built and verified in ${secs}s.`, false);
       } catch (err) {
         setStatus(`Request failed: ${err}`, true);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function runEdit() {
+      const instruction = editInput.value.trim();
+      if (!latestHtml) {
+        setStatus('Generate a simulation first before editing.', true);
+        return;
+      }
+      if (instruction.length < 2) {
+        editInput.focus();
+        setStatus('Describe what you want to change (at least 2 characters).', true);
+        return;
+      }
+      setBusy(true);
+      const t0 = performance.now();
+      setStatus(`Applying text edit: "${instruction}"…`, false);
+
+      try {
+        const payload = {
+          instruction,
+          current_html: latestHtml,
+          title: latestTitle,
+          explanation: latestExplanation,
+          equations: latestEquations,
+          libraries: latestLibraries,
+          brief: latestBrief,
+        };
+        const res = await fetch('/edit?debug=true', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (data.attempt_logs) {
+          logsPre.textContent = JSON.stringify(data.attempt_logs, null, 2);
+        }
+        if (!res.ok) {
+          setStatus(`Edit failed (${res.status}): ${data.error || data.detail || 'Unknown error'}`, true);
+          activateTab(2);
+          return;
+        }
+        const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        applyGeneratedSimulation(data);
+        editInput.value = '';
+        activateTab(0);
+        setStatus(`Simulation edited and verified in ${secs}s.`, false);
+      } catch (err) {
+        setStatus(`Edit request failed: ${err}`, true);
       } finally {
         setBusy(false);
       }
@@ -504,6 +634,7 @@
 
     researchBtn.addEventListener('click', runResearch);
     form.addEventListener('submit', runGenerate);
+    editBtn.addEventListener('click', runEdit);
     checkHealth();
   </script>
 </body>

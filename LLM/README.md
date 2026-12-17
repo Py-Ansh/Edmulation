@@ -20,13 +20,11 @@ Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemist
 
 1. **Stage 1 — Research & Master Prompt Architect (`LLM/research/stage1.py`):**
    * Takes a topic string (plus optional DuckDuckGo + Wikipedia snippets when `ENABLE_WEB_SEARCH=true`).
-   * Produces two delimited sections: `===BRIEF_JSON===` (validated with Pydantic against `KnowledgeBrief`: `summary`, `core_theory`, LaTeX `equations` with SI units, interactive `parameters`, `derived_quantities`, `numerical_method`, 4 `visualization.graphs`, and `recommended_libraries`) and `===DETAILED_PROMPT===` (an exhaustive, topic-specific single-file build specification covering the `#050505` dark-glass pure-CSS3 theme, 3D/2D views, single-source-of-truth geometry, fixed-`dt` physics, 8+ presets, 4 Chart.js graphs, KaTeX equations, no-`$` display guardrails, and QA checklist). Retries once automatically on schema or short-prompt errors.
+   * Produces two delimited sections: `===BRIEF_JSON===` (validated with Pydantic against `KnowledgeBrief`: `summary`, `core_theory`, LaTeX `equations` with SI units, interactive `parameters`, `derived_quantities`, `numerical_method`, 4 `visualization.graphs`, and `recommended_libraries`) and `===DETAILED_PROMPT===` (an exhaustive, topic-specific 11-section CAD/physics blueprint covering the `#050507` dark-glass pure-CSS3 theme, 3D environment/lighting/camera presets table, 3D CAD assembly table, exact `PARAMS`/`STATE` schema, 8+ presets table, synced 2D canvas blueprint, 4 linear-axis Chart.js graphs, KaTeX + `mhchem` equations, no-`$` display guardrails, and QA checklist). Retries once automatically on schema or missing-section errors.
 2. **Stage 2 — Build & Validate (`LLM/stage2.py`, `LLM/validator.py`):**
-   * Consumes Stage 1's `detailed_prompt` directly together with the structured physics brief — **without injecting external examples** into Stage 2.
-   * The model outputs **raw HTML only** (`<!DOCTYPE html>` to `</html>`, extracted via `extract_raw_html()`) using pure CSS3 (no Tailwind or FontAwesome CDNs under CSP), while `title`, `explanation`, `equations`, and `libraries` are populated directly from `KnowledgeBrief`.
-   * Resolves required pinned libraries from `LLM/libraries.py` (including `threejs` + `OrbitControls.js`, `chartjs`, `katex`), injects CSP + tags, and runs headless Playwright checks (including collapsed zero-height canvas detection) with up to 3 auto-repair attempts.
-   * `inject_security_and_libraries()` strips any unapproved external `<script src>` / `<link href>` tags and injects the strict CSP `<meta>`, pinned CDN assets (e.g., KaTeX with SRI hashes), and inline `LLM/static/sim-helpers.js`.
-   * `PlaywrightValidator` runs the final HTML in headless Chrome/Edge/Chromium—checking for zero `pageerror` / `console.error`, loaded library globals, rendered KaTeX (no raw `$$`), non-blank canvas/SVG, and zero `NaN`/`Infinity`/`undefined` before and after interacting with sliders/buttons. Failed checks trigger up to **3** stateless repair attempts.
+   * Consumes Stage 1's `detailed_prompt` directly together with canonical Stage 1 equations/numerical method — **without injecting external examples** into Stage 2.
+   * The model outputs **raw HTML only** (`<!DOCTYPE html>` to `</html>`, extracted via `extract_raw_html()`) using pure CSS3 (no Tailwind or FontAwesome CDNs under CSP), `fmt()` decimal safety, `String.raw` KaTeX templates, Three.js r187 `RoomEnvironment` IBL, and synced `resizeActiveView()` 3D <-> 2D switching, while `title`, `explanation`, `equations`, and `libraries` are populated directly from `KnowledgeBrief`.
+   * Resolves pinned libraries from `LLM/libraries.py` (including `threejs` `0.187.0` + `OrbitControls` + `RoomEnvironment` via ES importmap, `chartjs` `4.6.3`, `katex` `0.19.1` + `mhchem`), runs static JS `node --check` (with exact ±4-line syntax error excerpts), injects CSP + tags, and runs headless Playwright checks (WebGL pixel sampling, Chart.js linear-axis audit, 2D view-toggle, resize stability, and zero `$symbol$` leaks) with up to 3 repair attempts.
 
 ---
 
@@ -38,12 +36,15 @@ Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemist
    pip install -r LLM/requirements.txt
    ```
 
-2. Copy `LLM/.env.example` to `LLM/.env` and set your API key:
+2. Copy `LLM/.env.example` to `LLM/.env` and set up to **4 API keys** (`GEMINI_API_KEY`..`GEMINI_API_KEY_4` or comma-separated `GEMINI_API_KEYS`):
 
    ```env
    GEMINI_API_KEY=your_google_api_key_here
-   LLM_MODEL=gemini-3.5-flash-lite
-   LLM_FALLBACK_MODELS=gemini-3.8-flash,gemini-3.6-flash
+   GEMINI_API_KEY_2=
+   GEMINI_API_KEY_3=
+   GEMINI_API_KEY_4=
+   LLM_MODEL=gemini-4-hydrogen
+   LLM_FALLBACK_MODELS=gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite
    LLM_THINKING_LEVEL=HIGH
    MAX_CONTEXT_EXAMPLES=3
    LLM_API_RETRIES=2
@@ -51,7 +52,7 @@ Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemist
    ENABLE_WEB_SEARCH=false
    ```
 
-   > **Note:** `LLM_MODEL` and `LLM_FALLBACK_MODELS` take precedence over legacy `GEMMA_MODEL` / `GEMMA_FALLBACK_MODELS` if both are set.
+   > **Note:** On errors/rate limits, `GemmaClient` tries each **good model** (`gemini-4-hydrogen`, `gemini-3.6-flash`, `gemini-3.8-flash`) across all configured API keys first, and falls back to `gemini-3.5-flash-lite` only if all stronger models fail across all keys. `LLM_MODEL` and `LLM_FALLBACK_MODELS` take precedence over legacy `GEMMA_MODEL` / `GEMMA_FALLBACK_MODELS` if both are set.
 
 3. Start the FastAPI server from the repository root:
 
@@ -90,7 +91,7 @@ Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemist
 
 ### Option 3: Automated Test Suite (No API Key Needed)
 
-Run both the Node helper tests and the 27 Python unit + headless Playwright tests from the repository root:
+Run both the Node helper tests and the 30 Python unit + headless Playwright tests from the repository root:
 
 ```powershell
 node LLM/tests/test_sim_helpers.mjs
@@ -108,10 +109,12 @@ What the tests cover:
 
 ## Endpoints
 
-* `GET /` — Single-page visual playground (`LLM/static/playground.html`).
-* `GET /health` — Service status, active model name, and `web_search_enabled` flag.
-* `POST /research` — Body `{"topic": "..."}` → returns `{"topic", "brief", "attempts", "web_search_used"}`.
-* `POST /generate?debug=false` — Body `{"topic": "..."}` → returns `{"title", "explanation", "equations", "libraries", "html"}` (or HTTP `422` with `error`, `detail`, and optional `attempt_logs` if all 3 Stage 2 attempts fail). Pass `?debug=true` to also include `brief` and `attempt_logs`.
+* `GET /` — Single-page visual playground (`LLM/static/playground.html`) with optional image upload and text-only simulation editing.
+* `GET /health` — Service status, active model name, `api_keys_configured`, `thinking_level`, and `web_search_enabled` flag.
+* `GET /errors` — Inspect recurring Playwright validation mistakes saved in SQLite3 (`LLM/data/playwright_errors.db`, passed into Stage 2 prompts).
+* `POST /research` — Body `{"topic": "...", "image": {"mime_type": "image/png", "data": "<base64>"}}` (`image` optional) → returns `{"topic", "brief", "attempts", "web_search_used"}`.
+* `POST /generate?debug=false` — Body `{"topic": "...", "image": ...}` (`image` optional) → returns `{"title", "explanation", "equations", "libraries", "html"}` (or HTTP `422` with `error`, `detail`, and optional `attempt_logs` if all 3 Stage 2 attempts fail). Pass `?debug=true` to also include `brief` and `attempt_logs`.
+* `POST /edit?debug=false` — Text-only follow-up edit on an existing simulation (`{"instruction": "...", "current_html": "...", ...}`) → returns updated `GenerateResponse` validated by Playwright.
 
 *(Caching is intentionally omitted here because the main Express/MongoDB backend handles caching.)*
 

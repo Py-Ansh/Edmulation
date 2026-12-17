@@ -65,8 +65,9 @@ class Phase2Tests(unittest.TestCase):
         self.assertIn("https://cdn.jsdelivr.net", final_html)
         # Only cdn.jsdelivr.net is used by chartjs+katex, so cdnjs must not be whitelisted.
         self.assertNotIn("cdnjs.cloudflare.com", final_html)
-        self.assertIn("chart.js@4.4.7", final_html)
-        self.assertIn("katex@0.16.11/dist/katex.min.css", final_html)
+        self.assertIn("chart.js@4.6.3", final_html)
+        self.assertIn("katex@0.19.1/dist/katex.min.css", final_html)
+        self.assertIn("mhchem.min.js", final_html)
         self.assertIn('id="sim-helpers"', final_html)
         self.assertIn("function rk4(", final_html)
 
@@ -93,14 +94,16 @@ class Phase2Tests(unittest.TestCase):
         self.assertIn("OrbitControls", prompt)
         self.assertIn("pure CSS3", prompt)
 
-    def test_threejs_injects_orbitcontrols_and_allows_both_cdn_hosts(self) -> None:
+    def test_threejs_injects_orbitcontrols_and_room_env_importmap(self) -> None:
         final_html, chosen = inject_security_and_libraries(
             "<!DOCTYPE html><html><head></head><body><div id='c'></div></body></html>",
             ["threejs", "chartjs", "katex"],
         )
         self.assertEqual(chosen, ["threejs", "chartjs", "katex"])
+        self.assertIn('type="importmap"', final_html)
+        self.assertIn("three@0.187.0", final_html)
         self.assertIn("OrbitControls.js", final_html)
-        self.assertIn("https://cdnjs.cloudflare.com", final_html)
+        self.assertIn("RoomEnvironment.js", final_html)
         self.assertIn("https://cdn.jsdelivr.net", final_html)
 
     def test_stage2_retries_on_bad_html_and_populates_metadata_from_brief(self) -> None:
@@ -115,7 +118,7 @@ class Phase2Tests(unittest.TestCase):
         self.assertEqual(res.output.title, brief.topic)
         self.assertEqual(res.output.explanation, brief.summary)
         self.assertEqual(res.output.equations, [eq.latex for eq in brief.equations])
-        self.assertEqual(res.output.libraries, ["chartjs", "katex"])
+        self.assertEqual(res.output.libraries, ["chartjs", "katex", "threejs"])
         self.assertIn("Content-Security-Policy", res.output.html)
 
     def test_generate_endpoint_default_and_debug_modes(self) -> None:
@@ -134,7 +137,7 @@ class Phase2Tests(unittest.TestCase):
             self.assertEqual(res_default.status_code, 200)
             body = res_default.json()
             self.assertEqual(set(body.keys()), {"title", "explanation", "equations", "libraries", "html"})
-            self.assertEqual(body["libraries"], ["chartjs", "katex"])
+            self.assertEqual(body["libraries"], ["chartjs", "katex", "threejs"])
 
             res_debug = client.post("/generate?debug=true", json={"topic": "simple pendulum"})
             self.assertEqual(res_debug.status_code, 200)

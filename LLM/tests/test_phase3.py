@@ -1,7 +1,11 @@
 """Phase 3 tests: real Playwright browser validation + 3-attempt auto-repair loop."""
 
 import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -46,7 +50,18 @@ def _good_html() -> str:
 class Phase3Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        cls._env_patcher = patch.dict(
+            os.environ,
+            {"PLAYWRIGHT_ERROR_DB_PATH": str(Path(cls._tmpdir.name) / "test_errors.db")},
+        )
+        cls._env_patcher.start()
         cls.validator = PlaywrightValidator(wait_ms=400)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._env_patcher.stop()
+        cls._tmpdir.cleanup()
 
     def test_playwright_accepts_valid_page(self) -> None:
         res = self.validator.validate(_good_html(), ["chartjs", "katex"])
@@ -88,6 +103,22 @@ class Phase3Tests(unittest.TestCase):
         res = self.validator.validate(html, [])
         self.assertFalse(res.ok)
         self.assertIn("collapsed", "\n".join(res.errors).lower())
+
+    def test_static_js_syntax_error_returns_exact_line_excerpt(self) -> None:
+        syntax_broken = """<!DOCTYPE html><html><head></head><body>
+          <canvas id="sim" width="300" height="200"></canvas>
+          <script>
+            const a = 1;
+            const bad = { x: ;
+            const b = 2;
+          </script>
+        </body></html>"""
+        html, _ = inject_security_and_libraries(syntax_broken, [])
+        res = self.validator.validate(html, [])
+        self.assertFalse(res.ok)
+        joined = "\n".join(res.errors)
+        self.assertIn("SyntaxError", joined)
+        self.assertIn(">>>", joined)
 
     def test_playwright_catches_csp_blocked_fetch(self) -> None:
         net_body = """<!DOCTYPE html><html><head></head><body>
