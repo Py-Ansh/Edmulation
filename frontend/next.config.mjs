@@ -9,6 +9,9 @@ const nextConfig = {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
+      "*.html": {
+        type: "raw",
+      },
     },
   },
 };

@@ -1,0 +1,2206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; font-src https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; img-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none';">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" integrity="sha384-wagZhIFgY4hD+7awjQjR4e2E294y6J2HSnd8eTNc15ZubTeQeVRZwhQJ+W6hnBsf" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script id="sim-helpers">
+/**
+ * Inline simulation helper toolkit for generated interactive pages.
+ * Exposes globals: setupCanvas, rk4, drawAxes, buildSliders, createLinePlot, SimHelpers.
+ */
+(function (globalScope) {
+  "use strict";
+
+  function resolveElement(elOrId) {
+    if (!elOrId) return null;
+    if (typeof elOrId === "string") {
+      return document.getElementById(elOrId) || document.querySelector(elOrId);
+    }
+    return elOrId;
+  }
+
+  function setupCanvas(canvasOrId, opts) {
+    var options = opts || {};
+    var canvas = resolveElement(canvasOrId);
+    if (!canvas) {
+      throw new Error("setupCanvas: canvas element not found");
+    }
+    var ctx = canvas.getContext("2d");
+    var state = { width: 0, height: 0, dpr: 1 };
+
+    function resize() {
+      var dpr = Math.min(globalScope.devicePixelRatio || 1, 2);
+      var rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { width: 0, height: 0 };
+      var width = Math.max(1, Math.round(rect.width || canvas.clientWidth || options.width || 640));
+      var height = Math.max(1, Math.round(rect.height || canvas.clientHeight || options.height || 380));
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      state.width = width;
+      state.height = height;
+      state.dpr = dpr;
+      return state;
+    }
+
+    resize();
+
+    return {
+      canvas: canvas,
+      ctx: ctx,
+      get width() { return state.width; },
+      get height() { return state.height; },
+      get dpr() { return state.dpr; },
+      resize: resize,
+      clear: function (bgColor) {
+        if (bgColor) {
+          ctx.fillStyle = bgColor;
+          ctx.fillRect(0, 0, state.width, state.height);
+        } else {
+          ctx.clearRect(0, 0, state.width, state.height);
+        }
+      },
+    };
+  }
+
+  /**
+   * 4th-order Runge-Kutta integrator for fixed time step `dt`.
+   * @param {number[]} state - Current state vector (not mutated).
+   * @param {number} dt - Fixed step size.
+   * @param {(s: number[], t: number) => number[]} derivFn - Derivative function ds/dt.
+   * @param {number} [t=0] - Current simulation time.
+   * @returns {number[]} Next state vector.
+   */
+  function rk4(state, dt, derivFn, t) {
+    if (!Array.isArray(state) || state.length === 0) {
+      throw new Error("rk4: state must be a non-empty array");
+    }
+    var time = typeof t === "number" ? t : 0;
+    var n = state.length;
+    var k1 = derivFn(state, time);
+
+    var s2 = new Array(n);
+    for (var i = 0; i < n; i++) s2[i] = state[i] + 0.5 * dt * k1[i];
+    var k2 = derivFn(s2, time + 0.5 * dt);
+
+    var s3 = new Array(n);
+    for (var j = 0; j < n; j++) s3[j] = state[j] + 0.5 * dt * k2[j];
+    var k3 = derivFn(s3, time + 0.5 * dt);
+
+    var s4 = new Array(n);
+    for (var m = 0; m < n; m++) s4[m] = state[m] + dt * k3[m];
+    var k4 = derivFn(s4, time + dt);
+
+    var next = new Array(n);
+    for (var idx = 0; idx < n; idx++) {
+      next[idx] = state[idx] + (dt / 6) * (k1[idx] + 2 * k2[idx] + 2 * k3[idx] + k4[idx]);
+    }
+    return next;
+  }
+
+  /**
+   * Draw gridlines and axes for a world-coordinate box and return coordinate mappers.
+   */
+  function drawAxes(ctx, opts) {
+    var o = opts || {};
+    var width = o.width || 640;
+    var height = o.height || 380;
+    var pad = typeof o.padding === "number" ? o.padding : 44;
+    var xMin = typeof o.xMin === "number" ? o.xMin : 0;
+    var xMax = typeof o.xMax === "number" ? o.xMax : 10;
+    var yMin = typeof o.yMin === "number" ? o.yMin : 0;
+    var yMax = typeof o.yMax === "number" ? o.yMax : 10;
+    var ticks = o.ticks || 5;
+
+    var plotW = Math.max(1, width - pad * 2);
+    var plotH = Math.max(1, height - pad * 2);
+
+    function toPxX(x) {
+      return pad + ((x - xMin) / (xMax - xMin || 1)) * plotW;
+    }
+    function toPxY(y) {
+      return height - pad - ((y - yMin) / (yMax - yMin || 1)) * plotH;
+    }
+    function toWorldX(px) {
+      return xMin + ((px - pad) / plotW) * (xMax - xMin);
+    }
+    function toWorldY(py) {
+      return yMin + ((height - pad - py) / plotH) * (yMax - yMin);
+    }
+
+    if (ctx) {
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.font = "11px system-ui, -apple-system, sans-serif";
+
+      for (var i = 0; i <= ticks; i++) {
+        var frac = i / ticks;
+        var xv = xMin + frac * (xMax - xMin);
+        var px = toPxX(xv);
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.moveTo(px, pad);
+        ctx.lineTo(px, height - pad);
+        ctx.stroke();
+
+        ctx.fillStyle = "#64748b";
+        ctx.textAlign = "center";
+        ctx.fillText(Number(xv.toFixed(2)).toString(), px, height - pad + 16);
+
+        var yv = yMin + frac * (yMax - yMin);
+        var py = toPxY(yv);
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.moveTo(pad, py);
+        ctx.lineTo(width - pad, py);
+        ctx.stroke();
+
+        ctx.fillStyle = "#64748b";
+        ctx.textAlign = "right";
+        ctx.fillText(Number(yv.toFixed(2)).toString(), pad - 6, py + 4);
+      }
+
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.5;
+      var axisY = (yMin <= 0 && yMax >= 0) ? toPxY(0) : (height - pad);
+      var axisX = (xMin <= 0 && xMax >= 0) ? toPxX(0) : pad;
+      ctx.beginPath();
+      ctx.moveTo(pad, axisY);
+      ctx.lineTo(width - pad, axisY);
+      ctx.moveTo(axisX, pad);
+      ctx.lineTo(axisX, height - pad);
+      ctx.stroke();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "12px system-ui, -apple-system, sans-serif";
+      if (o.xLabel) {
+        ctx.textAlign = "center";
+        ctx.fillText(o.xLabel, pad + plotW / 2, height - 8);
+      }
+      if (o.yLabel) {
+        ctx.save();
+        ctx.translate(14, pad + plotH / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = "center";
+        ctx.fillText(o.yLabel, 0, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    return { toPxX: toPxX, toPxY: toPxY, toWorldX: toWorldX, toWorldY: toWorldY };
+  }
+
+  /**
+   * Build labeled parameter sliders with live unit readouts inside `containerOrId`.
+   */
+  function buildSliders(containerOrId, specs, onChange) {
+    var container = resolveElement(containerOrId);
+    if (!container) {
+      throw new Error("buildSliders: container not found");
+    }
+    container.innerHTML = "";
+    var values = {};
+    var defaults = {};
+    var inputs = {};
+    var readouts = {};
+
+    (specs || []).forEach(function (spec) {
+      var key = spec.key || spec.symbol || spec.name;
+      var initVal = typeof spec.default === "number" ? spec.default : Number(spec.value || spec.min || 0);
+      var step = spec.step || (spec.max - spec.min) / 100 || 0.01;
+      values[key] = initVal;
+      defaults[key] = initVal;
+
+      var row = document.createElement("div");
+      row.className = "sim-slider-row";
+      row.style.cssText = "display:flex;flex-direction:column;gap:4px;margin-bottom:10px;";
+
+      var header = document.createElement("div");
+      header.style.cssText = "display:flex;justify-content:space-between;font-size:13px;font-weight:500;";
+
+      var label = document.createElement("label");
+      label.textContent = (spec.name || key) + (spec.symbol ? " (" + spec.symbol + ")" : "");
+
+      var valSpan = document.createElement("span");
+      valSpan.style.cssText = "font-variant-numeric:tabular-nums;color:#0f172a;";
+      var unitText = spec.unit ? " " + spec.unit : "";
+      valSpan.textContent = Number(initVal.toFixed(4)) + unitText;
+
+      var input = document.createElement("input");
+      input.type = "range";
+      input.min = String(spec.min);
+      input.max = String(spec.max);
+      input.step = String(step);
+      input.value = String(initVal);
+      input.setAttribute("aria-label", label.textContent);
+
+      input.addEventListener("input", function () {
+        var v = parseFloat(input.value);
+        values[key] = v;
+        valSpan.textContent = Number(v.toFixed(4)) + unitText;
+        if (typeof onChange === "function") {
+          onChange(Object.assign({}, values), key);
+        }
+      });
+
+      header.appendChild(label);
+      header.appendChild(valSpan);
+      row.appendChild(header);
+      row.appendChild(input);
+      container.appendChild(row);
+
+      inputs[key] = input;
+      readouts[key] = { el: valSpan, unit: unitText };
+    });
+
+    return {
+      values: values,
+      set: function (key, val) {
+        if (!(key in values)) return;
+        values[key] = val;
+        inputs[key].value = String(val);
+        readouts[key].el.textContent = Number(Number(val).toFixed(4)) + readouts[key].unit;
+      },
+      reset: function () {
+        Object.keys(defaults).forEach(function (k) {
+          var v = defaults[k];
+          values[k] = v;
+          inputs[k].value = String(v);
+          readouts[k].el.textContent = Number(v.toFixed(4)) + readouts[k].unit;
+        });
+        if (typeof onChange === "function") {
+          onChange(Object.assign({}, values), null);
+        }
+      },
+    };
+  }
+
+  /**
+   * Lightweight live line-plot wrapper using Chart.js (with simple 2D fallback).
+   */
+  function createLinePlot(canvasOrId, opts) {
+    var o = opts || {};
+    var canvas = resolveElement(canvasOrId);
+    if (!canvas) {
+      throw new Error("createLinePlot: canvas element not found");
+    }
+    var maxPoints = o.maxPoints || 300;
+    var series = (o.datasets || [{ label: o.yLabel || "Value", color: "#2563eb" }]).map(function (d, i) {
+      var palette = ["#2563eb", "#dc2626", "#16a34a", "#9333ea"];
+      return {
+        label: d.label || ("Series " + (i + 1)),
+        data: [],
+        borderColor: d.color || palette[i % palette.length],
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.15,
+      };
+    });
+
+    var chart = null;
+    if (typeof globalScope.Chart !== "undefined") {
+      chart = new globalScope.Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: { labels: [], datasets: series },
+        options: {
+          animation: false,
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { title: { display: Boolean(o.xLabel), text: o.xLabel || "" } },
+            y: { title: { display: Boolean(o.yLabel), text: o.yLabel || "" } },
+          },
+        },
+      });
+    }
+
+    return {
+      chart: chart,
+      push: function (xVal, yVals) {
+        var ys = Array.isArray(yVals) ? yVals : [yVals];
+        var label = typeof xVal === "number" ? xVal.toFixed(2) : String(xVal);
+        if (chart) {
+          chart.data.labels.push(label);
+          if (chart.data.labels.length > maxPoints) chart.data.labels.shift();
+          ys.forEach(function (val, idx) {
+            if (chart.data.datasets[idx]) {
+              chart.data.datasets[idx].data.push(val);
+              if (chart.data.datasets[idx].data.length > maxPoints) {
+                chart.data.datasets[idx].data.shift();
+              }
+            }
+          });
+          chart.update("none");
+        }
+      },
+      reset: function () {
+        if (chart) {
+          chart.data.labels.length = 0;
+          chart.data.datasets.forEach(function (ds) { ds.data.length = 0; });
+          chart.update("none");
+        }
+      },
+    };
+  }
+
+  var api = {
+    setupCanvas: setupCanvas,
+    rk4: rk4,
+    drawAxes: drawAxes,
+    buildSliders: buildSliders,
+    createLinePlot: createLinePlot,
+  };
+
+  globalScope.SimHelpers = api;
+  globalScope.setupCanvas = setupCanvas;
+  globalScope.rk4 = rk4;
+  globalScope.drawAxes = drawAxes;
+  globalScope.buildSliders = buildSliders;
+  globalScope.createLinePlot = createLinePlot;
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== "undefined" ? window : globalThis);
+
+
+</script>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Young's Double Slit Experiment Simulator</title>
+  <style>
+    /* RESET & GLOBAL STYLES */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg-dark: #050507;
+      --panel-bg: rgba(255, 255, 255, 0.045);
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --panel-hover: rgba(255, 255, 255, 0.08);
+      --text-main: #F3F3F3;
+      --text-muted: #929292;
+      --accent-color: #00ff88;
+      --accent-glow: rgba(0, 255, 136, 0.2);
+      --btn-white-bg: #F3F3F3;
+      --btn-white-text: #050505;
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: var(--font-family);
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* SCROLLBAR */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.3);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.4);
+    }
+
+    /* GLASS CARDS & LAYOUT COMPONENTS */
+    .glass-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: 0.75rem;
+      padding: 1.25rem;
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    }
+
+    /* HEADER */
+    header {
+      min-height: 56px;
+      height: auto;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .header-title-group {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .header-title-group h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .badge {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--panel-border);
+      padding: 0.25rem 0.6rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    /* BUTTONS */
+    .btn {
+      font-family: inherit;
+      font-size: 0.825rem;
+      font-weight: 600;
+      padding: 0.5rem 0.9rem;
+      border-radius: 0.5rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .btn-white {
+      background: var(--btn-white-bg);
+      color: var(--btn-white-text);
+      border-color: var(--btn-white-bg);
+    }
+    .btn-white:hover {
+      background: #e2e2e2;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary-glass {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      border-color: var(--panel-border);
+    }
+    .btn-secondary-glass:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-active {
+      background: var(--text-main) !important;
+      color: var(--btn-white-text) !important;
+    }
+
+    /* MAIN APP GRID */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 1rem;
+      width: 100%;
+    }
+
+    @media (max-width: 1024px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      max-height: calc(100vh - 100px);
+      overflow-y: auto;
+    }
+
+    .sidebar-section-title {
+      font-size: 0.875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin-bottom: 1rem;
+    }
+
+    .control-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.825rem;
+    }
+
+    .control-label {
+      color: var(--text-main);
+      font-weight: 500;
+    }
+
+    .control-val {
+      color: var(--accent-color);
+      font-family: monospace;
+      font-weight: 600;
+    }
+
+    /* FORM INPUTS & SLIDERS */
+    .glass-input {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid var(--panel-border);
+      color: var(--text-main);
+      padding: 0.4rem 0.6rem;
+      border-radius: 0.4rem;
+      font-family: monospace;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .glass-input:focus {
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 3px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-color);
+      box-shadow: 0 0 8px var(--accent-glow);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+    }
+
+    .preset-btn {
+      font-size: 0.75rem;
+      padding: 0.5rem;
+      text-align: left;
+      border-radius: 0.4rem;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--panel-border);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: normal;
+      line-height: 1.2;
+    }
+    .preset-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    /* VIEWPORT AREA */
+    .viewport-area {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* CANVAS CONTAINER FIX: Strict explicit sizing */
+    .canvas-card-wrapper {
+      position: relative;
+      flex: 0 0 auto;
+      flex-shrink: 0;
+      min-height: 460px;
+      height: 520px;
+      width: 100%;
+      border-radius: 0.75rem;
+      overflow: hidden;
+      border: 1px solid var(--panel-border);
+      background: #000000;
+    }
+
+    #threejs-container, #twod-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #twod-container {
+      display: none;
+      background: #08080a;
+    }
+
+    /* HUD OVERLAY */
+    .hud-overlay {
+      position: absolute;
+      top: 1rem;
+      left: 1rem;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      background: rgba(5, 5, 7, 0.75);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(8px);
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      min-width: 200px;
+    }
+
+    .hud-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      gap: 1rem;
+    }
+
+    .hud-label {
+      color: var(--text-muted);
+    }
+
+    .hud-val {
+      color: var(--text-main);
+      font-family: monospace;
+      font-weight: 600;
+    }
+
+    /* CAMERA PRESETS TOOLBAR */
+    .camera-toolbar {
+      position: absolute;
+      bottom: 1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      gap: 0.4rem;
+      background: rgba(5, 5, 7, 0.8);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(8px);
+      padding: 0.4rem;
+      border-radius: 9999px;
+      max-width: 90%;
+      overflow-x: auto;
+    }
+
+    .cam-btn {
+      font-size: 0.725rem;
+      padding: 0.35rem 0.65rem;
+      border-radius: 9999px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .cam-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    /* SUMMARY METRIC CARDS */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+    }
+
+    @media (max-width: 768px) {
+      .summary-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .metric-title {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .metric-val {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text-main);
+      font-family: monospace;
+    }
+
+    .metric-sub {
+      font-size: 0.7rem;
+      color: var(--accent-color);
+    }
+
+    /* CHARTS GRID */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    @media (max-width: 900px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-card {
+      height: 280px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chart-card h3 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    .chart-container {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* COMPARISON TABLE */
+    .table-container {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table.comparison-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      text-align: left;
+    }
+
+    table.comparison-table th, table.comparison-table td {
+      padding: 0.6rem 0.8rem;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    table.comparison-table th {
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.7rem;
+    }
+
+    table.comparison-table td {
+      font-family: monospace;
+      color: var(--text-main);
+    }
+
+    table.comparison-table tr:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    /* EQUATIONS SECTION */
+    .equations-section {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .equation-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--panel-border);
+      border-radius: 0.5rem;
+      padding: 1rem;
+    }
+
+    .equation-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent-color);
+    }
+
+    .katex-render {
+      overflow-x: auto;
+      padding: 0.5rem 0;
+    }
+
+    /* HELPER TOGGLES */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.825rem;
+      padding: 0.3rem 0;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: rgba(255, 255, 255, 0.2);
+      transition: .2s;
+      border-radius: 20px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .2s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--accent-color);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(16px);
+      background-color: #000;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="glass-card">
+    <div class="header-title-group">
+      <h1>Young's Double Slit Experiment</h1>
+      <span class="badge" id="optics-mode-badge">3D Optical Bench</span>
+    </div>
+    <div class="header-controls">
+      <button class="btn btn-secondary-glass btn-active" id="btn-view-3d">3D View</button>
+      <button class="btn btn-secondary-glass" id="btn-view-2d">2D Schematic</button>
+      <div style="width: 1px; height: 24px; background: var(--panel-border); margin: 0 0.25rem;"></div>
+      <button class="btn btn-white" id="btn-play-pause">Pause</button>
+      <button class="btn btn-secondary-glass" id="btn-step">Step</button>
+      <button class="btn btn-secondary-glass" id="btn-reset">Reset</button>
+      <select class="glass-input" id="select-speed" style="width: 75px; padding: 0.4rem;">
+        <option value="0.25">0.25x</option>
+        <option value="0.5">0.5x</option>
+        <option value="1.0" selected>1.0x</option>
+        <option value="2.0">2.0x</option>
+        <option value="4.0">4.0x</option>
+      </select>
+      <button class="btn btn-secondary-glass" id="btn-snapshot">Snapshot</button>
+      <button class="btn btn-secondary-glass" id="btn-csv">Export CSV</button>
+    </div>
+  </header>
+
+  <!-- MAIN GRID LAYOUT -->
+  <div class="main-grid">
+    
+    <!-- LEFT SIDEBAR: PARAMETERS & PRESETS -->
+    <aside class="sidebar">
+      
+      <!-- PARAMETERS CARD -->
+      <div class="glass-card">
+        <div class="sidebar-section-title">
+          <span>Apparatus Controls</span>
+        </div>
+
+        <!-- Wavelength -->
+        <div class="control-group">
+          <div class="control-label-row">
+            <span class="control-label">Wavelength (λ)</span>
+            <span class="control-val" id="val-lambda">532 nm</span>
+          </div>
+          <input type="range" id="slider-lambda" min="380" max="750" step="1" value="532">
+        </div>
+
+        <!-- Slit Separation -->
+        <div class="control-group">
+          <div class="control-label-row">
+            <span class="control-label">Slit Separation (d)</span>
+            <span class="control-val" id="val-d">0.25 mm</span>
+          </div>
+          <input type="range" id="slider-d" min="0.05" max="1.0" step="0.01" value="0.25">
+        </div>
+
+        <!-- Slit Width -->
+        <div class="control-group">
+          <div class="control-label-row">
+            <span class="control-label">Slit Width (a)</span>
+            <span class="control-val" id="val-a">0.08 mm</span>
+          </div>
+          <input type="range" id="slider-a" min="0.01" max="0.3" step="0.01" value="0.08">
+        </div>
+
+        <!-- Screen Distance -->
+        <div class="control-group">
+          <div class="control-label-row">
+            <span class="control-label">Screen Distance (L)</span>
+            <span class="control-val" id="val-L">2.00 m</span>
+          </div>
+          <input type="range" id="slider-L" min="0.5" max="5.0" step="0.1" value="2.0">
+        </div>
+
+        <!-- Refractive Index -->
+        <div class="control-group">
+          <div class="control-label-row">
+            <span class="control-label">Refractive Index (n)</span>
+            <span class="control-val" id="val-n">1.00</span>
+          </div>
+          <input type="range" id="slider-n" min="1.0" max="2.4" step="0.05" value="1.0">
+        </div>
+
+        <!-- VISUAL HELPERS -->
+        <div style="border-top: 1px solid var(--panel-border); margin: 0.75rem 0; padding-top: 0.75rem;">
+          <div class="sidebar-section-title" style="margin-bottom: 0.5rem;">Visual Helpers</div>
+          
+          <div class="toggle-row">
+            <span>Wavefront Arcs</span>
+            <label class="switch">
+              <input type="checkbox" id="toggle-wavefronts" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <span>Light Rays</span>
+            <label class="switch">
+              <input type="checkbox" id="toggle-rays" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <span>Intensity Overlay</span>
+            <label class="switch">
+              <input type="checkbox" id="toggle-overlay" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- PRESETS CARD -->
+      <div class="glass-card">
+        <div class="sidebar-section-title">Experiment Presets</div>
+        <div class="preset-grid">
+          <button class="preset-btn" id="preset-1">He-Ne Red Laser (632.8nm)</button>
+          <button class="preset-btn" id="preset-2">Argon Green Laser (532nm)</button>
+          <button class="preset-btn" id="preset-3">Deep Blue Laser (450nm)</button>
+          <button class="preset-btn" id="preset-4">Wide Slits (Low Order)</button>
+          <button class="preset-btn" id="preset-5">Micro Spacing (Wide Fringes)</button>
+          <button class="preset-btn" id="preset-6">Water Medium (n=1.33)</button>
+          <button class="preset-btn" id="preset-7">Diffraction Dominant</button>
+          <button class="preset-btn" id="preset-8">Max Resolution Setup</button>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- RIGHT MAIN CONTENT AREA -->
+    <main class="viewport-area">
+      
+      <!-- VIEWPORT CARD CONTAINING CANVAS & OVERLAYS -->
+      <div class="canvas-card-wrapper" id="main-canvas-container">
+        
+        <!-- HUD OVERLAY -->
+        <div class="hud-overlay">
+          <div class="hud-row">
+            <span class="hud-label">Wavelength (λ):</span>
+            <span class="hud-val" id="hud-lambda">532.0 nm</span>
+          </div>
+          <div class="hud-row">
+            <span class="hud-label">Fringe Spacing (Δy):</span>
+            <span class="hud-val" id="hud-deltay">4.256 mm</span>
+          </div>
+          <div class="hud-row">
+            <span class="hud-label">Angular Width (θ):</span>
+            <span class="hud-val" id="hud-theta">2.128 mrad</span>
+          </div>
+          <div class="hud-row">
+            <span class="hud-label">Max Visible Order:</span>
+            <span class="hud-val" id="hud-mmax">469</span>
+          </div>
+          <div class="hud-row">
+            <span class="hud-label">Screen Distance (L):</span>
+            <span class="hud-val" id="hud-L">2.00 m</span>
+          </div>
+        </div>
+
+        <!-- CAMERA TOOLBAR (3D ONLY) -->
+        <div class="camera-toolbar" id="cam-toolbar">
+          <button class="cam-btn" id="cam-overview">Overview</button>
+          <button class="cam-btn" id="cam-emitter">Laser Emitter</button>
+          <button class="cam-btn" id="cam-slits">Slit Close-Up</button>
+          <button class="cam-btn" id="cam-screen">Screen Pattern</button>
+          <button class="cam-btn" id="cam-top">Top-Down</button>
+          <button class="cam-btn" id="cam-reset" style="color: var(--accent-color);">Reset Camera</button>
+        </div>
+
+        <!-- THREE.JS CONTAINER -->
+        <div id="threejs-container"></div>
+
+        <!-- 2D CANVAS CONTAINER -->
+        <div id="twod-container">
+          <canvas id="twod-canvas" style="width:100%; height:100%; display:block;"></canvas>
+        </div>
+
+      </div>
+
+      <!-- 4 SUMMARY RESULT CARDS -->
+      <div class="summary-grid">
+        <div class="glass-card metric-card">
+          <span class="metric-title">Peak Intensity (I_max)</span>
+          <span class="metric-val" id="card-peak-intensity">1.00 I₀</span>
+          <span class="metric-sub">Central Max Order m = 0</span>
+        </div>
+
+        <div class="glass-card metric-card">
+          <span class="metric-title">Fringe Separation (Δy)</span>
+          <span class="metric-val" id="card-fringe-spacing">4.256 mm</span>
+          <span class="metric-sub" id="card-fringe-sub">Distance between bright peaks</span>
+        </div>
+
+        <div class="glass-card metric-card">
+          <span class="metric-title">1st Minimum Position</span>
+          <span class="metric-val" id="card-first-min">2.128 mm</span>
+          <span class="metric-sub">Dark fringe (m = 0)</span>
+        </div>
+
+        <div class="glass-card metric-card">
+          <span class="metric-title">Fringes in Envelope</span>
+          <span class="metric-val" id="card-total-fringes">6</span>
+          <span class="metric-sub">N ≈ 2 (d / a)</span>
+        </div>
+      </div>
+
+      <!-- COMPARISON MODE SECTION -->
+      <div class="glass-card">
+        <div class="sidebar-section-title" style="margin-bottom: 0.75rem;">
+          <span>Comparison Mode</span>
+          <div style="display: flex; gap: 0.5rem;">
+            <button class="btn btn-secondary-glass" id="btn-save-comparison">Save Current Run</button>
+            <button class="btn btn-secondary-glass" id="btn-clear-comparison">Clear Table</button>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Run #</th>
+                <th>Wavelength (λ)</th>
+                <th>Slit Sep (d)</th>
+                <th>Slit Width (a)</th>
+                <th>Distance (L)</th>
+                <th>Index (n)</th>
+                <th>Fringe Spacing (Δy)</th>
+                <th>Angular Width (θ)</th>
+                <th>Envelope Fringes</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-tbody">
+              <!-- Dynamic Rows inserted here -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 4 SYNCHRONIZED CHARTS GRID -->
+      <div class="charts-grid">
+        <div class="glass-card chart-card">
+          <h3>Intensity vs Screen Position I(y)</h3>
+          <div class="chart-container">
+            <canvas id="chart-intensity"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card chart-card">
+          <h3>Phase Difference vs Angle δ(θ)</h3>
+          <div class="chart-container">
+            <canvas id="chart-phase"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card chart-card">
+          <h3>Fringe Spacing vs Wavelength Δy(λ)</h3>
+          <div class="chart-container">
+            <canvas id="chart-lambda"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card chart-card">
+          <h3>Fringe Spacing vs Slit Separation Δy(d)</h3>
+          <div class="chart-container">
+            <canvas id="chart-d"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- EQUATIONS SECTION -->
+      <div class="glass-card equations-section">
+        <div class="sidebar-section-title">Governing Physical Equations</div>
+        
+        <div class="equation-card">
+          <span class="equation-title">1. Path Length Difference & Paraxial Approximation</span>
+          <div class="katex-render" id="eq-path"></div>
+        </div>
+
+        <div class="equation-card">
+          <span class="equation-title">2. Constructive & Destructive Interference Conditions</span>
+          <div class="katex-render" id="eq-conditions"></div>
+        </div>
+
+        <div class="equation-card">
+          <span class="equation-title">3. Fringe Separation & Refractive Index Effect</span>
+          <div class="katex-render" id="eq-spacing"></div>
+        </div>
+
+        <div class="equation-card">
+          <span class="equation-title">4. Combined Interference-Diffraction Intensity Distribution</span>
+          <div class="katex-render" id="eq-intensity"></div>
+        </div>
+      </div>
+
+    </main>
+
+  </div>
+
+  <!-- APPLICATION LOGIC -->
+  <script>
+    // --- HELPER FUNCTIONS ---
+    function safeFixed(val, decimals = 2) {
+      const n = Number(val);
+      return Number.isFinite(n) ? n.toFixed(decimals) : '0.00';
+    }
+
+    // Convert Wavelength (nm) to RGB Color
+    function wavelengthToRGB(wavelength) {
+      let gamma = 0.80;
+      let r = 0, g = 0, b = 0, factor = 0;
+      let wl = Number(wavelength);
+
+      if (wl >= 380 && wl < 440) {
+        r = -(wl - 440) / (440 - 380);
+        g = 0.0;
+        b = 1.0;
+      } else if (wl >= 440 && wl < 490) {
+        r = 0.0;
+        g = (wl - 440) / (490 - 440);
+        b = 1.0;
+      } else if (wl >= 490 && wl < 510) {
+        r = 0.0;
+        g = 1.0;
+        b = -(wl - 510) / (510 - 490);
+      } else if (wl >= 510 && wl < 580) {
+        r = (wl - 510) / (580 - 510);
+        g = 1.0;
+        b = 0.0;
+      } else if (wl >= 580 && wl < 645) {
+        r = 1.0;
+        g = -(wl - 645) / (645 - 580);
+        b = 0.0;
+      } else if (wl >= 645 && wl <= 750) {
+        r = 1.0;
+        g = 0.0;
+        b = 0.0;
+      }
+
+      if (wl >= 380 && wl < 420) {
+        factor = 0.3 + 0.7 * (wl - 380) / (420 - 380);
+      } else if (wl >= 420 && wl <= 700) {
+        factor = 1.0;
+      } else if (wl > 700 && wl <= 750) {
+        factor = 0.3 + 0.7 * (750 - wl) / (750 - 700);
+      } else {
+        factor = 0.0;
+      }
+
+      let R = Math.round(255 * Math.pow(r * factor, gamma));
+      let G = Math.round(255 * Math.pow(g * factor, gamma));
+      let B = Math.round(255 * Math.pow(b * factor, gamma));
+      let hex = "#" + ((1 << 24) + (R << 16) + (G << 8) + B).toString(16).slice(1);
+      return { r: R, g: G, b: B, hex: hex, css: `rgb(${R}, ${G}, ${B})` };
+    }
+
+    // STATE MANAGEMENT
+    const state = {
+      lambda: 532.0, // nm
+      d: 0.25,      // mm
+      a: 0.08,      // mm
+      L: 2.0,       // m
+      n: 1.0,       // index
+      isPlaying: true,
+      speed: 1.0,
+      showWavefronts: true,
+      showRays: true,
+      showOverlay: true,
+      activeView: '3d', // '3d' or '2d'
+      simTime: 0,
+      comparisonRuns: []
+    };
+
+    // DERIVED PHYSICS CALCULATIONS
+    function computeDerivedPhysics() {
+      const lambda_m = (state.lambda * 1e-9) / state.n; // Wavelength in medium (m)
+      const d_m = state.d * 1e-3;                      // Slit separation (m)
+      const a_m = state.a * 1e-3;                      // Slit width (m)
+      const L_m = state.L;                             // Screen distance (m)
+
+      // Fringe spacing Δy (m) = λ_n * L / d
+      const deltaY_m = (lambda_m * L_m) / d_m;
+      const deltaY_mm = deltaY_m * 1000;
+
+      // Angular fringe width θ_f (rad) = λ_n / d
+      const thetaF_rad = lambda_m / d_m;
+
+      // Maximum visible interference order
+      const mMax = Math.floor(d_m / lambda_m);
+
+      // First minimum position (m) -> interference or diffraction envelope first min
+      const yMinInterference_mm = (0.5 * lambda_m * L_m / d_m) * 1000;
+      const yMinDiffraction_mm = (lambda_m * L_m / a_m) * 1000;
+
+      // Total fringes inside central diffraction envelope
+      const totalFringesInEnvelope = Math.max(1, Math.round(2 * (d_m / a_m)));
+
+      return {
+        lambda_m,
+        d_m,
+        a_m,
+        L_m,
+        deltaY_mm,
+        thetaF_rad,
+        mMax,
+        yMinInterference_mm,
+        yMinDiffraction_mm,
+        totalFringesInEnvelope
+      };
+    }
+
+    // Intensity equation I(y)
+    function calcIntensityAtY(y_mm) {
+      const p = computeDerivedPhysics();
+      const y_m = y_mm * 1e-3;
+      
+      const alpha = (Math.PI * p.d_m * y_m) / (p.lambda_m * p.L_m);
+      const beta = (Math.PI * p.a_m * y_m) / (p.lambda_m * p.L_m);
+
+      const interference = Math.pow(Math.cos(alpha), 2);
+      const sincBeta = Math.abs(beta) < 1e-6 ? 1.0 : Math.sin(beta) / beta;
+      const diffraction = Math.pow(sincBeta, 2);
+
+      return interference * diffraction;
+    }
+
+    // THREE.JS GLOBALS & SCENE SETUP
+    let scene, camera, renderer, controls;
+    let laserBeamMesh, barrierMesh, screenMesh, screenTexture, screenCanvas, screenCtx;
+    let wavefrontGroup, rayLinesGroup, intensityOverlayLine;
+
+    function init3D() {
+      const container = document.getElementById('threejs-container');
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 520;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050507);
+
+      camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 100);
+      camera.position.set(5, 4, 10);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.target.set(0, 0, 0);
+
+      // LIGHTS
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      dirLight.position.set(5, 10, 7);
+      scene.add(dirLight);
+
+      // OPTICAL BENCH RAIL
+      const railGeo = new THREE.BoxGeometry(0.6, 0.15, 14);
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x1f2026, roughness: 0.5, metalness: 0.8 });
+      const rail = new THREE.Mesh(railGeo, railMat);
+      rail.position.set(0, -1.05, 0);
+      scene.add(rail);
+
+      // LASER EMITTER HOUSING
+      const laserHousingGeo = new THREE.BoxGeometry(1.0, 1.0, 1.8);
+      const laserHousingMat = new THREE.MeshStandardMaterial({ color: 0x121318, roughness: 0.3, metalness: 0.9 });
+      const laserHousing = new THREE.Mesh(laserHousingGeo, laserHousingMat);
+      laserHousing.position.set(0, 0, -6.0);
+      scene.add(laserHousing);
+
+      const lensGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 16);
+      const lensMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.9 });
+      const lens = new THREE.Mesh(lensGeo, lensMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(0, 0, -5.0);
+      scene.add(lens);
+
+      // LASER BEAM (EMITTER TO BARRIER)
+      const beamGeo = new THREE.CylinderGeometry(0.05, 0.05, 3.0, 16);
+      const colorRGB = wavelengthToRGB(state.lambda);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(colorRGB.hex),
+        transparent: true,
+        opacity: 0.855
+      });
+      laserBeamMesh = new THREE.Mesh(beamGeo, beamMat);
+      laserBeamMesh.rotation.x = Math.PI / 2;
+      laserBeamMesh.position.set(0, 0, -3.5);
+      scene.add(laserBeamMesh);
+
+      // SLIT BARRIER PLATE
+      const barrierGeo = new THREE.BoxGeometry(3.0, 2.5, 0.08);
+      const barrierMat = new THREE.MeshStandardMaterial({ color: 0x1a1a22, roughness: 0.4, metalness: 0.7 });
+      barrierMesh = new THREE.Mesh(barrierGeo, barrierMat);
+      barrierMesh.position.set(0, 0, -2.0);
+      scene.add(barrierMesh);
+
+      // SCREEN CANVAS & TEXTURE
+      screenCanvas = document.createElement('canvas');
+      screenCanvas.width = 1024;
+      screenCanvas.height = 256;
+      screenCtx = screenCanvas.getContext('2d');
+
+      screenTexture = new THREE.CanvasTexture(screenCanvas);
+      updateScreenTexture();
+
+      const screenGeo = new THREE.PlaneGeometry(5.0, 3.0);
+      const screenMat = new THREE.MeshBasicMaterial({ map: screenTexture, side: THREE.DoubleSide });
+      screenMesh = new THREE.Mesh(screenGeo, screenMat);
+      screenMesh.position.set(0, 0, 4.0);
+      scene.add(screenMesh);
+
+      // SCREEN BACKING BOARD
+      const screenBackGeo = new THREE.BoxGeometry(5.2, 3.2, 0.08);
+      const screenBackMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0f, roughness: 0.8 });
+      const screenBack = new THREE.Mesh(screenBackGeo, screenBackMat);
+      screenBack.position.set(0, 0, 4.05);
+      scene.add(screenBack);
+
+      // WAVEFRONT & RAY GROUPS
+      wavefrontGroup = new THREE.Group();
+      scene.add(wavefrontGroup);
+
+      rayLinesGroup = new THREE.Group();
+      scene.add(rayLinesGroup);
+
+      // INTENSITY OVERLAY PROFILE IN 3D
+      const overlayGeo = new THREE.BufferGeometry();
+      const overlayMat = new THREE.LineBasicMaterial({ color: new THREE.Color(colorRGB.hex), linewidth: 2 });
+      intensityOverlayLine = new THREE.Line(overlayGeo, overlayMat);
+      scene.add(intensityOverlayLine);
+
+      update3DApparatus();
+    }
+
+    // UPDATE SCREEN FRINGE TEXTURE
+    function updateScreenTexture() {
+      if (!screenCtx) return;
+
+      const w = screenCanvas.width;
+      const h = screenCanvas.height;
+      const imgData = screenCtx.createImageData(w, h);
+      const data = imgData.data;
+
+      const rgb = wavelengthToRGB(state.lambda);
+      const rangeY = 40.0; // mm span across screen width
+
+      for (let x = 0; x < w; x++) {
+        const y_mm = ((x / (w - 1)) - 0.5) * rangeY;
+        const intensity = calcIntensityAtY(y_mm);
+
+        const r = Math.round(rgb.r * intensity);
+        const g = Math.round(rgb.g * intensity);
+        const b = Math.round(rgb.b * intensity);
+
+        for (let y = 0; y < h; y++) {
+          const idx = (y * w + x) * 4;
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = 255;
+        }
+      }
+
+      screenCtx.putImageData(imgData, 0, 0);
+      if (screenTexture) screenTexture.needsUpdate = true;
+    }
+
+    // UPDATE 3D GEOMETRY AND VISUALS
+    function update3DApparatus() {
+      if (!laserBeamMesh) return;
+
+      const colorRGB = wavelengthToRGB(state.lambda);
+      const threeColor = new THREE.Color(colorRGB.hex);
+
+      // Laser Beam Color
+      laserBeamMesh.material.color = threeColor;
+
+      // Update Rays
+      while (rayLinesGroup.children.length > 0) {
+        const child = rayLinesGroup.children.pop();
+        if (child.geometry) child.geometry.dispose();
+      }
+
+      if (state.showRays) {
+        const rayMat = new THREE.LineBasicMaterial({
+          color: threeColor,
+          transparent: true,
+          opacity: 0.35
+        });
+
+        const visualD = Math.max(0.15, state.d * 0.8);
+        const slitZ = -2.0;
+        const screenZ = 4.0;
+
+        [-visualD / 2, visualD / 2].forEach(slitX => {
+          for (let ySpan = -1.2; ySpan <= 1.2; ySpan += 0.3) {
+            for (let xSpan = -2.0; xSpan <= 2.0; xSpan += 0.5) {
+              const points = [
+                new THREE.Vector3(slitX, 0, slitZ),
+                new THREE.Vector3(xSpan, ySpan, screenZ)
+              ];
+              const geo = new THREE.BufferGeometry().setFromPoints(points);
+              const line = new THREE.Line(geo, rayMat);
+              rayLinesGroup.add(line);
+            }
+          }
+        });
+      }
+
+      // Update 3D Overlay Profile
+      intensityOverlayLine.visible = state.showOverlay;
+      if (state.showOverlay) {
+        const points = [];
+        const numPts = 120;
+        const screenWidth = 5.0;
+        const rangeY = 40.0;
+
+        for (let i = 0; i <= numPts; i++) {
+          const t = i / numPts;
+          const x3d = (t - 0.5) * screenWidth;
+          const y_mm = (t - 0.5) * rangeY;
+          const I = calcIntensityAtY(y_mm);
+          const z3d = 3.95 - (I * 0.8); // Offset depth
+          points.push(new THREE.Vector3(x3d, 0, z3d));
+        }
+
+        intensityOverlayLine.geometry.dispose();
+        intensityOverlayLine.geometry = new THREE.BufferGeometry().setFromPoints(points);
+        intensityOverlayLine.material.color = threeColor;
+      }
+    }
+
+    // ANIMATE WAVEFRONT ARCS IN 3D
+    function updateWavefronts(dt) {
+      if (!state.showWavefronts || !wavefrontGroup) {
+        if (wavefrontGroup) wavefrontGroup.clear();
+        return;
+      }
+
+      state.simTime += dt * state.speed * 2.0;
+      wavefrontGroup.clear();
+
+      const colorRGB = wavelengthToRGB(state.lambda);
+      const waveMat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(colorRGB.hex),
+        transparent: true,
+        opacity: 0.4
+      });
+
+      const visualD = Math.max(0.15, state.d * 0.8);
+      const slitZ = -2.0;
+      const maxRadius = 6.0;
+      const waveSpacing = 0.6;
+      const phaseOffset = (state.simTime * 2.0) % waveSpacing;
+
+      [-visualD / 2, visualD / 2].forEach(slitX => {
+        for (let r = phaseOffset; r < maxRadius; r += waveSpacing) {
+          if (r < 0.05) continue;
+
+          const points = [];
+          const segments = 24;
+          for (let i = -segments / 2; i <= segments / 2; i++) {
+            const angle = (i / segments) * (Math.PI * 0.6);
+            const x = slitX + Math.sin(angle) * r;
+            const z = slitZ + Math.cos(angle) * r;
+            if (z <= 4.0) {
+              points.push(new THREE.Vector3(x, 0, z));
+            }
+          }
+
+          if (points.length > 1) {
+            const geo = new THREE.BufferGeometry().setFromPoints(points);
+            const line = new THREE.Line(geo, waveMat);
+            wavefrontGroup.add(line);
+          }
+        }
+      });
+    }
+
+    // 2D CANVAS SCHEMATIC DRAWING
+    function draw2DView() {
+      const canvas = document.getElementById('twod-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+
+      const w = canvas.width;
+      const h = canvas.height;
+
+      ctx.fillStyle = '#08080a';
+      ctx.fillRect(0, 0, w, h);
+
+      const margin = 60;
+      const axisY = h / 2;
+      const laserX = margin;
+      const barrierX = w * 0.4;
+      const screenX = w - margin - 40;
+
+      const rgb = wavelengthToRGB(state.lambda);
+
+      // Draw Optical Axis
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(margin / 2, axisY);
+      ctx.lineTo(w - margin / 2, axisY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw Laser Emitter
+      ctx.fillStyle = '#1a1a22';
+      ctx.strokeStyle = '#444';
+      ctx.fillRect(laserX - 30, axisY - 25, 40, 50);
+      ctx.strokeRect(laserX - 30, axisY - 25, 40, 50);
+
+      // Main Incident Beam
+      ctx.strokeStyle = rgb.css;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(laserX + 10, axisY);
+      ctx.lineTo(barrierX, axisY);
+      ctx.stroke();
+
+      // Slit Barrier
+      ctx.fillStyle = '#22232c';
+      ctx.fillRect(barrierX - 4, axisY - 140, 8, 280);
+
+      const visualD = Math.max(12, state.d * 40);
+      const slit1Y = axisY - visualD / 2;
+      const slit2Y = axisY + visualD / 2;
+
+      // Clear Slit Gaps
+      ctx.fillStyle = '#08080a';
+      ctx.fillRect(barrierX - 5, slit1Y - 3, 10, 6);
+      ctx.fillRect(barrierX - 5, slit2Y - 3, 10, 6);
+
+      // Slit Glow
+      ctx.fillStyle = rgb.css;
+      ctx.fillRect(barrierX - 2, slit1Y - 3, 4, 6);
+      ctx.fillRect(barrierX - 2, slit2Y - 3, 4, 6);
+
+      // Expanding 2D Wavelet Arcs
+      if (state.showWavefronts) {
+        ctx.strokeStyle = rgb.css;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.35;
+
+        const maxR = screenX - barrierX;
+        const waveSpacing = 16;
+        const phase = (state.simTime * 15) % waveSpacing;
+
+        [slit1Y, slit2Y].forEach(sY => {
+          for (let r = phase; r < maxR; r += waveSpacing) {
+            ctx.beginPath();
+            ctx.arc(barrierX, sY, r, -Math.PI * 0.45, Math.PI * 0.45);
+            ctx.stroke();
+          }
+        });
+        ctx.globalAlpha = 1.0;
+      }
+
+      // Viewing Screen Line
+      ctx.fillStyle = '#111218';
+      ctx.fillRect(screenX, axisY - 160, 10, 320);
+
+      // Draw Intensity Graph Profile on 2D Screen
+      ctx.strokeStyle = rgb.css;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+
+      const rangeY = 40.0;
+      const graphScaleX = 60; // amplitude px
+
+      for (let py = -150; py <= 150; py++) {
+        const y_mm = (py / 150) * (rangeY / 2);
+        const I = calcIntensityAtY(y_mm);
+        const px = screenX + 10 + (I * graphScaleX);
+        const drawY = axisY + py;
+
+        if (py === -150) ctx.moveTo(px, drawY);
+        else ctx.lineTo(px, drawY);
+      }
+      ctx.stroke();
+
+      // Labels
+      ctx.fillStyle = '#929292';
+      ctx.font = '11px sans-serif';
+      ctx.fillText('Laser Diode', laserX - 25, axisY + 45);
+      ctx.fillText('Double Slit Barrier', barrierX - 45, axisY + 165);
+      ctx.fillText('Viewing Screen', screenX - 25, axisY + 180);
+    }
+
+    // CHART.JS INITIALIZATION & SYNCHRONIZATION
+    let chartIntensity, chartPhase, chartLambda, chartD;
+
+    function initCharts() {
+      const chartOptions = {
+        animation: false,
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            type: 'linear',
+            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+            ticks: { color: '#929292', font: { size: 10 } }
+          },
+          y: {
+            type: 'linear',
+            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+            ticks: { color: '#929292', font: { size: 10 } }
+          }
+        }
+      };
+
+      // 1. Intensity vs Position
+      chartIntensity = new Chart(document.getElementById('chart-intensity').getContext('2d'), {
+        type: 'line',
+        data: { datasets: [{ data: [], borderColor: '#00ff88', borderWidth: 1.5, pointRadius: 0 }] },
+        options: {
+          ...chartOptions,
+          scales: {
+            x: { ...chartOptions.scales.x, title: { display: true, text: 'Position y (mm)', color: '#929292' } },
+            y: { ...chartOptions.scales.y, title: { display: true, text: 'Intensity I/I₀', color: '#929292' }, min: 0, max: 1.05 }
+          }
+        }
+      });
+
+      // 2. Phase Difference vs Angle
+      chartPhase = new Chart(document.getElementById('chart-phase').getContext('2d'), {
+        type: 'line',
+        data: { datasets: [{ data: [], borderColor: '#3b82f6', borderWidth: 1.5, pointRadius: 0 }] },
+        options: {
+          ...chartOptions,
+          scales: {
+            x: { ...chartOptions.scales.x, title: { display: true, text: 'Angle θ (mrad)', color: '#929292' } },
+            y: { ...chartOptions.scales.y, title: { display: true, text: 'Phase δ (rad)', color: '#929292' } }
+          }
+        }
+      });
+
+      // 3. Fringe Spacing vs Wavelength
+      chartLambda = new Chart(document.getElementById('chart-lambda').getContext('2d'), {
+        type: 'line',
+        data: { datasets: [{ data: [], borderColor: '#ec4899', borderWidth: 1.5, pointRadius: 0 }] },
+        options: {
+          ...chartOptions,
+          scales: {
+            x: { ...chartOptions.scales.x, title: { display: true, text: 'Wavelength λ (nm)', color: '#929292' } },
+            y: { ...chartOptions.scales.y, title: { display: true, text: 'Fringe Spacing Δy (mm)', color: '#929292' } }
+          }
+        }
+      });
+
+      // 4. Fringe Spacing vs Slit Separation
+      chartD = new Chart(document.getElementById('chart-d').getContext('2d'), {
+        type: 'line',
+        data: { datasets: [{ data: [], borderColor: '#eab308', borderWidth: 1.5, pointRadius: 0 }] },
+        options: {
+          ...chartOptions,
+          scales: {
+            x: { ...chartOptions.scales.x, title: { display: true, text: 'Slit Separation d (mm)', color: '#929292' } },
+            y: { ...chartOptions.scales.y, title: { display: true, text: 'Fringe Spacing Δy (mm)', color: '#929292' } }
+          }
+        }
+      });
+
+      updateCharts();
+    }
+
+    function updateCharts() {
+      if (!chartIntensity) return;
+
+      const p = computeDerivedPhysics();
+      const rgb = wavelengthToRGB(state.lambda);
+
+      // Data 1: Intensity vs Position y
+      const dataI = [];
+      const rangeY = 30.0;
+      for (let y = -rangeY; y <= rangeY; y += 0.3) {
+        dataI.push({ x: y, y: calcIntensityAtY(y) });
+      }
+      chartIntensity.data.datasets[0].data = dataI;
+      chartIntensity.data.datasets[0].borderColor = rgb.css;
+      chartIntensity.update('none');
+
+      // Data 2: Phase Difference vs Angle theta
+      const dataPhase = [];
+      for (let thetaMrad = -10; thetaMrad <= 10; thetaMrad += 0.2) {
+        const thetaRad = thetaMrad * 1e-3;
+        const delta = (2 * Math.PI * p.d_m * Math.sin(thetaRad)) / p.lambda_m;
+        dataPhase.push({ x: thetaMrad, y: delta });
+      }
+      chartPhase.data.datasets[0].data = dataPhase;
+      chartPhase.update('none');
+
+      // Data 3: Fringe Spacing vs Wavelength (Sweep λ from 380 to 750)
+      const dataLambda = [];
+      for (let l = 380; l <= 750; l += 10) {
+        const l_m = (l * 1e-9) / state.n;
+        const dy = ((l_m * p.L_m) / p.d_m) * 1000;
+        dataLambda.push({ x: l, y: dy });
+      }
+      chartLambda.data.datasets[0].data = dataLambda;
+      chartLambda.update('none');
+
+      // Data 4: Fringe Spacing vs Slit Separation d (Sweep d from 0.05 to 1.0)
+      const dataD = [];
+      for (let sep = 0.05; sep <= 1.0; sep += 0.02) {
+        const sep_m = sep * 1e-3;
+        const dy = ((p.lambda_m * p.L_m) / sep_m) * 1000;
+        dataD.push({ x: sep, y: dy });
+      }
+      chartD.data.datasets[0].data = dataD;
+      chartD.update('none');
+    }
+
+    // UPDATE ALL UI TEXT & READOUTS
+    function updateUI() {
+      const p = computeDerivedPhysics();
+
+      // Sidebar Readouts
+      document.getElementById('val-lambda').innerText = `${safeFixed(state.lambda, 1)} nm`;
+      document.getElementById('val-d').innerText = `${safeFixed(state.d, 2)} mm`;
+      document.getElementById('val-a').innerText = `${safeFixed(state.a, 2)} mm`;
+      document.getElementById('val-L').innerText = `${safeFixed(state.L, 2)} m`;
+      document.getElementById('val-n').innerText = `${safeFixed(state.n, 2)}`;
+
+      // Dynamic Accent Color matching Wavelength
+      const rgb = wavelengthToRGB(state.lambda);
+      document.documentElement.style.setProperty('--accent-color', rgb.css);
+
+      // HUD Overlay
+      document.getElementById('hud-lambda').innerText = `${safeFixed(state.lambda, 1)} nm`;
+      document.getElementById('hud-deltay').innerText = `${safeFixed(p.deltaY_mm, 3)} mm`;
+      document.getElementById('hud-theta').innerText = `${safeFixed(p.thetaF_rad * 1000, 3)} mrad`;
+      document.getElementById('hud-mmax').innerText = `${p.mMax}`;
+      document.getElementById('hud-L').innerText = `${safeFixed(state.L, 2)} m`;
+
+      // Summary Metric Cards
+      document.getElementById('card-fringe-spacing').innerText = `${safeFixed(p.deltaY_mm, 3)} mm`;
+      document.getElementById('card-first-min').innerText = `${safeFixed(p.yMinInterference_mm, 3)} mm`;
+      document.getElementById('card-total-fringes').innerText = `${p.totalFringesInEnvelope}`;
+
+      // Update Screen Texture & 3D Visuals
+      updateScreenTexture();
+      update3DApparatus();
+
+      // Update Charts
+      updateCharts();
+    }
+
+    // KATEX MATHEMATICAL EQUATIONS RENDER
+    function initKatex() {
+      if (typeof katex === 'undefined') return;
+
+      try {
+        katex.render(
+          "\\Delta L = d \\sin\\theta \\approx \\frac{d y}{L}",
+          document.getElementById('eq-path'),
+          { displayMode: true, throwOnError: false }
+        );
+
+        katex.render(
+          "d \\sin\\theta_m = m \\lambda_n \\quad (\\text{Bright}), \\quad d \\sin\\theta_m = \\left(m + \\frac{1}{2}\\right) \\lambda_n \\quad (\\text{Dark})",
+          document.getElementById('eq-conditions'),
+          { displayMode: true, throwOnError: false }
+        );
+
+        katex.render(
+          "\\Delta y = \\frac{\\lambda_n L}{d} = \\frac{\\lambda L}{n d}",
+          document.getElementById('eq-spacing'),
+          { displayMode: true, throwOnError: false }
+        );
+
+        katex.render(
+          "I(y) = I_0 \\cos^2\\left(\\frac{\\pi d y}{\\lambda_n L}\\right) \\left[ \\frac{\\sin\\left(\\frac{\\pi a y}{\\lambda_n L}\\right)}{\\frac{\\pi a y}{\\lambda_n L}} \\right]^2",
+          document.getElementById('eq-intensity'),
+          { displayMode: true, throwOnError: false }
+        );
+      } catch (err) {
+        console.warn("KaTeX rendering warning:", err);
+      }
+    }
+
+    // COMPARISON MODE TABLE MANAGEMENT
+    function addComparisonRun() {
+      const p = computeDerivedPhysics();
+      const runId = state.comparisonRuns.length + 1;
+
+      const runData = {
+        id: runId,
+        lambda: safeFixed(state.lambda, 1),
+        d: safeFixed(state.d, 2),
+        a: safeFixed(state.a, 2),
+        L: safeFixed(state.L, 2),
+        n: safeFixed(state.n, 2),
+        deltaY: safeFixed(p.deltaY_mm, 3),
+        theta: safeFixed(p.thetaF_rad * 1000, 3),
+        fringes: p.totalFringesInEnvelope
+      };
+
+      state.comparisonRuns.push(runData);
+      renderComparisonTable();
+    }
+
+    function renderComparisonTable() {
+      const tbody = document.getElementById('comparison-tbody');
+      tbody.innerHTML = '';
+
+      state.comparisonRuns.forEach((run, index) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>#${run.id}</td>
+          <td>${run.lambda} nm</td>
+          <td>${run.d} mm</td>
+          <td>${run.a} mm</td>
+          <td>${run.L} m</td>
+          <td>${run.n}</td>
+          <td>${run.deltaY} mm</td>
+          <td>${run.theta} mrad</td>
+          <td>${run.fringes}</td>
+          <td><button class="btn btn-secondary-glass" style="padding: 0.2rem 0.5rem; font-size: 0.7rem;" onclick="removeComparisonRun(${index})">Remove</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    window.removeComparisonRun = function(index) {
+      state.comparisonRuns.splice(index, 1);
+      renderComparisonTable();
+    };
+
+    // SNAPSHOT & CSV EXPORT
+    function takeSnapshot() {
+      const link = document.createElement('a');
+      link.download = `double_slit_sim_${Date.now()}.png`;
+
+      if (state.activeView === '3d') {
+        renderer.render(scene, camera);
+        link.href = renderer.domElement.toDataURL('image/png');
+      } else {
+        const canvas2d = document.getElementById('twod-canvas');
+        link.href = canvas2d.toDataURL('image/png');
+      }
+      link.click();
+    }
+
+    function exportCSV() {
+      let csvContent = "data:text/csv;charset=utf-8,Position_y_mm,Relative_Intensity\n";
+      const rangeY = 40.0;
+      for (let y = -rangeY; y <= rangeY; y += 0.2) {
+        const I = calcIntensityAtY(y);
+        csvContent += `${safeFixed(y, 2)},${safeFixed(I, 5)}\n`;
+      }
+
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', `double_slit_intensity_data.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    // EVENT LISTENERS BINDING
+    function bindEvents() {
+      // Sliders & Inputs Sync
+      const bindSlider = (id, prop) => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', (e) => {
+          state[prop] = parseFloat(e.target.value);
+          updateUI();
+        });
+      };
+
+      bindSlider('slider-lambda', 'lambda');
+      bindSlider('slider-d', 'd');
+      bindSlider('slider-a', 'a');
+      bindSlider('slider-L', 'L');
+      bindSlider('slider-n', 'n');
+
+      // Toggles
+      document.getElementById('toggle-wavefronts').addEventListener('change', (e) => {
+        state.showWavefronts = e.target.checked;
+        update3DApparatus();
+      });
+      document.getElementById('toggle-rays').addEventListener('change', (e) => {
+        state.showRays = e.target.checked;
+        update3DApparatus();
+      });
+      document.getElementById('toggle-overlay').addEventListener('change', (e) => {
+        state.showOverlay = e.target.checked;
+        update3DApparatus();
+      });
+
+      // View Modes Toggle
+      const btn3D = document.getElementById('btn-view-3d');
+      const btn2D = document.getElementById('btn-view-2d');
+      const container3D = document.getElementById('threejs-container');
+      const container2D = document.getElementById('twod-container');
+      const camToolbar = document.getElementById('cam-toolbar');
+      const modeBadge = document.getElementById('optics-mode-badge');
+
+      btn3D.addEventListener('click', () => {
+        state.activeView = '3d';
+        btn3D.classList.add('btn-active');
+        btn2D.classList.remove('btn-active');
+        container3D.style.display = 'block';
+        container2D.style.display = 'none';
+        camToolbar.style.display = 'flex';
+        modeBadge.innerText = '3D Optical Bench';
+      });
+
+      btn2D.addEventListener('click', () => {
+        state.activeView = '2d';
+        btn2D.classList.add('btn-active');
+        btn3D.classList.remove('btn-active');
+        container2D.style.display = 'block';
+        container3D.style.display = 'none';
+        camToolbar.style.display = 'none';
+        modeBadge.innerText = '2D Top-Down Schematic';
+        draw2DView();
+      });
+
+      // Controls Bar
+      const btnPlay = document.getElementById('btn-play-pause');
+      btnPlay.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        btnPlay.innerText = state.isPlaying ? 'Pause' : 'Play';
+      });
+
+      document.getElementById('btn-step').addEventListener('click', () => {
+        state.simTime += 0.1;
+        updateWavefronts(0.016);
+        if (state.activeView === '2d') draw2DView();
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        state.lambda = 532.0;
+        state.d = 0.25;
+        state.a = 0.08;
+        state.L = 2.0;
+        state.n = 1.0;
+        state.simTime = 0;
+
+        document.getElementById('slider-lambda').value = 532;
+        document.getElementById('slider-d').value = 0.25;
+        document.getElementById('slider-a').value = 0.08;
+        document.getElementById('slider-L').value = 2.0;
+        document.getElementById('slider-n').value = 1.0;
+
+        updateUI();
+      });
+
+      document.getElementById('select-speed').addEventListener('change', (e) => {
+        state.speed = parseFloat(e.target.value);
+      });
+
+      document.getElementById('btn-snapshot').addEventListener('click', takeSnapshot);
+      document.getElementById('btn-csv').addEventListener('click', exportCSV);
+
+      // Camera Presets
+      const setCam = (px, py, pz, tx, ty, tz) => {
+        camera.position.set(px, py, pz);
+        controls.target.set(tx, ty, tz);
+        controls.update();
+      };
+
+      document.getElementById('cam-overview').addEventListener('click', () => setCam(5, 4, 10, 0, 0, 0));
+      document.getElementById('cam-emitter').addEventListener('click', () => setCam(0, 1.5, -4.5, 0, 0, -2));
+      document.getElementById('cam-slits').addEventListener('click', () => setCam(0.8, 0.8, -1.0, 0, 0, -2));
+      document.getElementById('cam-screen').addEventListener('click', () => setCam(0, 0, 8.5, 0, 0, 4.0));
+      document.getElementById('cam-top').addEventListener('click', () => setCam(0, 12, 0, 0, 0, 0));
+      document.getElementById('cam-reset').addEventListener('click', () => setCam(5, 4, 10, 0, 0, 0));
+
+      // Comparison Buttons
+      document.getElementById('btn-save-comparison').addEventListener('click', addComparisonRun);
+      document.getElementById('btn-clear-comparison').addEventListener('click', () => {
+        state.comparisonRuns = [];
+        renderComparisonTable();
+      });
+
+      // Presets Setup (>= 8 Presets)
+      const applyPreset = (lambda, d, a, L, n) => {
+        state.lambda = lambda;
+        state.d = d;
+        state.a = a;
+        state.L = L;
+        state.n = n;
+
+        document.getElementById('slider-lambda').value = lambda;
+        document.getElementById('slider-d').value = d;
+        document.getElementById('slider-a').value = a;
+        document.getElementById('slider-L').value = L;
+        document.getElementById('slider-n').value = n;
+
+        updateUI();
+      };
+
+      document.getElementById('preset-1').addEventListener('click', () => applyPreset(632.8, 0.25, 0.08, 2.0, 1.0));
+      document.getElementById('preset-2').addEventListener('click', () => applyPreset(532.0, 0.25, 0.08, 2.0, 1.0));
+      document.getElementById('preset-3').addEventListener('click', () => applyPreset(450.0, 0.20, 0.05, 2.0, 1.0));
+      document.getElementById('preset-4').addEventListener('click', () => applyPreset(532.0, 0.80, 0.15, 1.5, 1.0));
+      document.getElementById('preset-5').addEventListener('click', () => applyPreset(650.0, 0.08, 0.02, 3.0, 1.0));
+      document.getElementById('preset-6').addEventListener('click', () => applyPreset(532.0, 0.25, 0.08, 2.0, 1.33));
+      document.getElementById('preset-7').addEventListener('click', () => applyPreset(532.0, 0.15, 0.12, 2.0, 1.0));
+      document.getElementById('preset-8').addEventListener('click', () => applyPreset(400.0, 0.50, 0.04, 4.5, 1.0));
+
+      // Window Resize Listener
+      window.addEventListener('resize', () => {
+        const container = document.getElementById('threejs-container');
+        if (container && renderer && camera) {
+          const w = container.clientWidth;
+          const h = container.clientHeight;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+        if (state.activeView === '2d') draw2DView();
+      });
+    }
+
+    // MAIN ANIMATION LOOP
+    let lastTime = performance.now();
+
+    function animate(currentTime) {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min((currentTime - lastTime) / 1000, 0.1);
+      lastTime = currentTime;
+
+      if (state.isPlaying) {
+        updateWavefronts(dt);
+        if (state.activeView === '2d') {
+          draw2DView();
+        }
+      }
+
+      if (state.activeView === '3d' && renderer && scene && camera) {
+        controls.update();
+        renderer.render(scene, camera);
+      }
+    }
+
+    // INITIALIZATION ENTRY POINT
+    document.addEventListener('DOMContentLoaded', () => {
+      init3D();
+      initCharts();
+      initKatex();
+      bindEvents();
+      updateUI();
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>

@@ -2,6 +2,7 @@ import Navbar from "@/components/Navbar";
 import "./globals.css";
 import ParticleBackground from "@/components/ParticleBackground";
 import { AuthProvider } from "@/context/AuthContext";
+import { SocketProvider } from "@/context/SocketContext";
 
 export const metadata = {
   title: "Physics AI",
@@ -13,8 +14,10 @@ export default function RootLayout({ children }) {
     <html lang="en" className="dark">
       <body>
         <AuthProvider>
-          <Navbar />
-          {children}
+          <SocketProvider>
+            <Navbar />
+            {children}
+          </SocketProvider>
         </AuthProvider>
       </body>
     </html>
