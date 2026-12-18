@@ -1,6 +1,7 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FiMessageSquare } from "react-icons/fi";
 
 import SidebarChat from "@/components/SidebarChat";
 import simulationAPI from "@/lib/simulation";
@@ -9,6 +10,67 @@ import Crystal from "@/components/Crystal";
 
 const MemoizedSidebarChat = memo(SidebarChat);
 
+const RESPONSIVE_IFRAME_STYLE = `
+<style id="edmulation-responsive-fix">
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100% !important; overflow-x: hidden !important; }
+  .app-layout, .workspace { max-width: 100% !important; }
+  .viewport-stage { height: clamp(320px, 58vh, 540px) !important; min-height: 280px !important; max-width: 100% !important; }
+  .telemetry-hud, .hud-overlay, #telemetry-hud {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-top: 4px;
+  }
+  .telemetry-hud .hud-grid, .hud-overlay .hud-grid {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)) !important;
+  }
+  .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+  @media (max-width: 1000px) {
+    .app-layout, .workspace { grid-template-columns: 1fr !important; }
+  }
+</style>
+`;
+
+const UNCLUTTER_VIEWPORT_SCRIPT = `
+<script id="edmulation-unclutter-stage">
+(function () {
+  function relocateOverlays() {
+    var stages = document.querySelectorAll('.viewport-stage');
+    stages.forEach(function (stage) {
+      var overlays = stage.querySelectorAll('.telemetry-hud, .hud-overlay, #telemetry-hud');
+      for (var i = overlays.length - 1; i >= 0; i--) {
+        stage.insertAdjacentElement('afterend', overlays[i]);
+      }
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', relocateOverlays);
+  } else {
+    relocateOverlays();
+  }
+})();
+</script>
+`;
+
+function withResponsiveFix(html) {
+    if (!html) return html;
+    let out = /<\/head>/i.test(html)
+        ? html.replace(/<\/head>/i, `${RESPONSIVE_IFRAME_STYLE}</head>`)
+        : `${RESPONSIVE_IFRAME_STYLE}${html}`;
+
+    if (/<\/body>/i.test(out)) {
+        out = out.replace(/<\/body>/i, `${UNCLUTTER_VIEWPORT_SCRIPT}</body>`);
+    } else {
+        out = `${out}${UNCLUTTER_VIEWPORT_SCRIPT}`;
+    }
+    return out;
+}
+
 export default function SimulationClient({ slug }) {
     const { accessToken, loading: authLoading, user } = useAuth();
 
@@ -16,7 +78,14 @@ export default function SimulationClient({ slug }) {
     const [loading, setLoading] = useState(true);
     const [iframeLoaded, setIframeLoaded] = useState(false);
     const [iframeReady, setIframeReady] = useState(false);
+    const [chatOpen, setChatOpen] = useState(false);
+    const [panelWidth, setPanelWidth] = useState(60);
     const [error, setError] = useState("");
+
+    const responsiveHtml = useMemo(
+        () => withResponsiveFix(simulation?.htmlContent),
+        [simulation?.htmlContent]
+    );
 
     const containerRef = useRef(null);
     const simulationPaneRef = useRef(null);
@@ -165,6 +234,7 @@ export default function SimulationClient({ slug }) {
             dragFrame.current = null;
         }
 
+        setPanelWidth(pendingWidth.current);
         updatePanelWidths(pendingWidth.current);
 
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -230,14 +300,14 @@ export default function SimulationClient({ slug }) {
 
                 <div
                     ref={simulationPaneRef}
-                    className="h-full min-w-0 relative overflow-auto scrollbar-none"
-                    style={{ width: "60%" }}
+                    className="h-full min-w-0 relative overflow-y-auto overflow-x-hidden scrollbar-none"
+                    style={{ width: chatOpen ? `${panelWidth}%` : "100%" }}
                 >
                     {iframeReady && (
                         <iframe
-                            srcDoc={simulation.htmlContent}
+                            srcDoc={responsiveHtml}
                             title={simulation.name}
-                            className="w-full min-w-[700px] md:min-w-0 h-full border-0"
+                            className="w-full h-full border-0"
                             sandbox="allow-scripts"
                             loading="lazy"
                             onLoad={() => setIframeLoaded(true)}
@@ -245,30 +315,58 @@ export default function SimulationClient({ slug }) {
                     )}
                 </div>
 
-                <div
-                    onPointerDown={handleDragStart}
-                    onPointerMove={handleDrag}
-                    onPointerUp={handleDragEnd}
-                    onPointerCancel={handleDragEnd}
-                    className="hidden md:flex w-2 shrink-0 items-center justify-center cursor-col-resize group z-20"
-                >
-                    <div className="w-[3px] h-full bg-zinc-800 group-hover:bg-violet-500 group-active:bg-violet-500 transition-colors rounded-full" />
+                {chatOpen && (
+                    <div
+                        onPointerDown={handleDragStart}
+                        onPointerMove={handleDrag}
+                        onPointerUp={handleDragEnd}
+                        onPointerCancel={handleDragEnd}
+                        className="hidden md:flex w-2 shrink-0 items-center justify-center cursor-col-resize group z-20"
+                    >
+                        <div className="w-[3px] h-full bg-zinc-800 group-hover:bg-violet-500 group-active:bg-violet-500 transition-colors rounded-full" />
 
-                    <div className="absolute flex items-center justify-center w-4 h-10 rounded-md bg-zinc-800 border border-zinc-700 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                        <div className="flex gap-[2px]">
-                            <div className="w-[2px] h-3 bg-zinc-400 rounded-full" />
-                            <div className="w-[2px] h-3 bg-zinc-400 rounded-full" />
+                        <div className="absolute flex items-center justify-center w-4 h-10 rounded-md bg-zinc-800 border border-zinc-700 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                            <div className="flex gap-[2px]">
+                                <div className="w-[2px] h-3 bg-zinc-400 rounded-full" />
+                                <div className="w-[2px] h-3 bg-zinc-400 rounded-full" />
+                            </div>
                         </div>
                     </div>
-                </div>
+                )}
 
                 <div
                     ref={sidebarPaneRef}
-                    className="h-full min-w-0 overflow-hidden [&>div]:!w-full"
-                    style={{ width: "calc(40% - 8px)" }}
+                    className={
+                        chatOpen
+                            ? "h-full min-w-0 overflow-hidden [&>div]:!w-full"
+                            : "hidden"
+                    }
+                    style={
+                        chatOpen
+                            ? { width: `calc(${100 - panelWidth}% - 8px)` }
+                            : undefined
+                    }
                 >
-                    <MemoizedSidebarChat slug={slug} />
+                    <MemoizedSidebarChat
+                        slug={slug}
+                        onClose={() => setChatOpen(false)}
+                    />
                 </div>
+
+                {!chatOpen && (
+                    <button
+                        type="button"
+                        onClick={() => setChatOpen(true)}
+                        className="fixed right-0 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2 rounded-l-xl bg-zinc-900/90 hover:bg-indigo-600 text-zinc-200 hover:text-white px-2.5 py-4 border border-r-0 border-zinc-700/80 hover:border-indigo-400/50 shadow-xl backdrop-blur-md transition-all cursor-pointer group"
+                        aria-label="Ask AI"
+                        title="Open AI Assistant"
+                    >
+                        <FiMessageSquare size={15} className="text-indigo-400 group-hover:text-white transition-colors" />
+                        <span className="text-[11px] font-medium tracking-wider uppercase [writing-mode:vertical-rl] rotate-180">
+                            Ask AI
+                        </span>
+                    </button>
+                )}
 
             </div>
         </div>

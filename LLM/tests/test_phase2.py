@@ -28,7 +28,17 @@ def _valid_stage2_html(html: str | None = None) -> str:
 
 class Phase2Tests(unittest.TestCase):
     def test_catalog_pins_versions_and_allowed_hosts(self) -> None:
-        expected = {"chartjs", "matterjs", "katex", "threejs", "mathjs", "p5js", "d3", "plotly"}
+        expected = {
+            "chartjs",
+            "matterjs",
+            "katex",
+            "threejs",
+            "mathjs",
+            "p5js",
+            "d3",
+            "plotly",
+            "tailwindcss",
+        }
         self.assertEqual(set(LIBRARY_CATALOG.keys()), expected)
 
         allowed_hosts = {"cdn.jsdelivr.net", "cdnjs.cloudflare.com"}
@@ -92,7 +102,7 @@ class Phase2Tests(unittest.TestCase):
         self.assertNotIn("setupCanvas", prompt)
         self.assertNotIn("SimHelpers", prompt)
         self.assertIn("OrbitControls", prompt)
-        self.assertIn("pure CSS3", prompt)
+        self.assertIn("Tailwind CSS v4", prompt)
 
     def test_threejs_injects_orbitcontrols_and_room_env_importmap(self) -> None:
         final_html, chosen = inject_security_and_libraries(
@@ -118,7 +128,7 @@ class Phase2Tests(unittest.TestCase):
         self.assertEqual(res.output.title, brief.topic)
         self.assertEqual(res.output.explanation, brief.summary)
         self.assertEqual(res.output.equations, [eq.latex for eq in brief.equations])
-        self.assertEqual(res.output.libraries, ["chartjs", "katex", "threejs"])
+        self.assertEqual(res.output.libraries, ["chartjs", "katex", "threejs", "tailwindcss"])
         self.assertIn("Content-Security-Policy", res.output.html)
 
     def test_generate_endpoint_default_and_debug_modes(self) -> None:
@@ -136,8 +146,11 @@ class Phase2Tests(unittest.TestCase):
             res_default = client.post("/generate", json={"topic": "simple pendulum"})
             self.assertEqual(res_default.status_code, 200)
             body = res_default.json()
-            self.assertEqual(set(body.keys()), {"title", "explanation", "equations", "libraries", "html"})
-            self.assertEqual(body["libraries"], ["chartjs", "katex", "threejs"])
+            self.assertEqual(
+                set(body.keys()),
+                {"title", "explanation", "equations", "libraries", "render_mode", "html"},
+            )
+            self.assertEqual(body["libraries"], ["chartjs", "katex", "threejs", "tailwindcss"])
 
             res_debug = client.post("/generate?debug=true", json={"topic": "simple pendulum"})
             self.assertEqual(res_debug.status_code, 200)

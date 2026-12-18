@@ -240,9 +240,18 @@ export default function Dashboard() {
                                 className="group min-h-40 rounded-xl border-[1.5px] border-white/10 bg-white/[0.02] p-5 hover:border-zinc-600 hover:bg-white/[0.04] transition"
                             >
                                 <div className="flex items-center justify-between gap-3">
-                                    <span className="text-xs font-bold uppercase tracking-wide text-zinc-400">
-                                        {simulation.category}
-                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-xs font-bold uppercase tracking-wide text-zinc-400">
+                                            {simulation.category}
+                                        </span>
+                                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400">
+                                            {simulation.renderMode === "2d"
+                                                ? "2D"
+                                                : simulation.renderMode === "3d"
+                                                    ? "3D"
+                                                    : "2D + 3D"}
+                                        </span>
+                                    </div>
 
                                     <span
                                         className={`text-xs ${simulation.visibility === "public"

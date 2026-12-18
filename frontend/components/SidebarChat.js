@@ -483,7 +483,7 @@ function MessageContent({ message }) {
     );
 }
 
-export default function SidebarChat({ slug }) {
+export default function SidebarChat({ slug, onClose }) {
     const { socket, connected } = useSocket();
 
     const [messages, setMessages] = useState([]);
@@ -703,6 +703,18 @@ export default function SidebarChat({ slug }) {
                     <span className="text-xs text-zinc-500">
                         {connected ? "Connected" : "Disconnected"}
                     </span>
+
+                    {onClose && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="ml-1 w-7 h-7 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition cursor-pointer"
+                            aria-label="Collapse AI chat"
+                            title="Collapse AI chat"
+                        >
+                            <FaTimes size={13} />
+                        </button>
+                    )}
                 </div>
             </div>
 

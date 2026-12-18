@@ -40,6 +40,11 @@ const SimulationSchema = new mongoose.Schema({
         enum: ['physics', 'chemistry', 'biology', 'mathematics', 'other'],
         default: 'other',
     },
+    renderMode: {
+        type: String,
+        enum: ['2d', 'both', '3d'],
+        default: 'both',
+    },
     tags: {
         type: [{
             type: String,

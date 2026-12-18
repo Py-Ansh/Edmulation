@@ -1,8 +1,13 @@
 """Pydantic schemas for Stage 1 (knowledge brief) and API endpoints."""
 
 import base64
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+from .config import resolve_selectable_model
+
+RenderMode = Literal["2d", "both", "3d"]
 
 
 class SymbolSpec(BaseModel):
@@ -92,6 +97,7 @@ class KnowledgeBrief(BaseModel):
     numerical_method: NumericalMethodSpec
     visualization: VisualizationSpec
     recommended_libraries: list[str] = Field(default_factory=list)
+    render_mode: RenderMode = "both"
     detailed_prompt: str = Field(
         default="",
         description="Complete Stage 2 specification prompt covering theme, UI, 3D/2D views, physics, graphs, KaTeX, and QA.",
@@ -133,10 +139,17 @@ class ImageInput(BaseModel):
 
 
 class _TopicImageRequest(BaseModel):
-    """Shared validation for topic + optional reference image inputs."""
+    """Shared validation for topic + optional reference image + model + render_mode."""
 
     topic: str = Field(default="", max_length=300)
     image: ImageInput | None = None
+    model: str | None = None
+    render_mode: RenderMode = "both"
+
+    @field_validator("model")
+    @classmethod
+    def validate_model_name(cls, value: str | None) -> str | None:
+        return resolve_selectable_model(value)
 
     @model_validator(mode="after")
     def validate_topic_or_image(self) -> "_TopicImageRequest":
@@ -179,6 +192,7 @@ class Stage2Output(BaseModel):
     explanation: str = Field(..., min_length=1)
     equations: list[str] = Field(..., min_length=1)
     libraries: list[str] = Field(default_factory=list)
+    render_mode: RenderMode = "both"
     html: str = Field(..., min_length=50)
 
 
@@ -196,6 +210,13 @@ class EditSimulationRequest(BaseModel):
     equations: list[str] = Field(default_factory=list)
     libraries: list[str] = Field(default_factory=list)
     brief: KnowledgeBrief | None = None
+    model: str | None = None
+    render_mode: RenderMode | None = None
+
+    @field_validator("model")
+    @classmethod
+    def validate_model_name(cls, value: str | None) -> str | None:
+        return resolve_selectable_model(value)
 
     @field_validator("instruction")
     @classmethod
@@ -222,6 +243,7 @@ class GenerateResponse(BaseModel):
     explanation: str
     equations: list[str]
     libraries: list[str]
+    render_mode: RenderMode = "both"
     html: str
     brief: KnowledgeBrief | None = None
     attempt_logs: list[AttemptLog] | None = None

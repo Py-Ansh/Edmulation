@@ -60,6 +60,38 @@ def _collect_api_keys() -> tuple[str, ...]:
     return tuple(keys)
 
 
+SELECTABLE_MODELS: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash-preview",
+    "gemini-3.5-flash-lite",
+)
+
+MODEL_ALIASES: dict[str, str] = {
+    "gemini-4-hydrogen": "gemini-4-hydrogen",
+    "gemini-3.8-flash": "gemini-3.8-flash",
+    "gemini-3.6-flash": "gemini-3.6-flash",
+    "gemini-3-flash-preview": "gemini-3-flash-preview",
+    "gemini-3-flash": "gemini-3-flash-preview",
+    "gemini-3.5-flash-lite": "gemini-3.5-flash-lite",
+}
+
+
+def resolve_selectable_model(raw_model: str | None) -> str | None:
+    """Validate and normalize a user-selected model ID, returning None if unset."""
+    if raw_model is None:
+        return None
+    cleaned = raw_model.strip().lower()
+    if not cleaned:
+        return None
+    resolved = MODEL_ALIASES.get(cleaned)
+    if resolved is None:
+        allowed = ", ".join(SELECTABLE_MODELS)
+        raise ValueError(f"Unsupported model {raw_model!r}. Choose one of: {allowed}")
+    return resolved
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime configuration for the simulation pipeline."""
@@ -78,21 +110,15 @@ class Settings:
 
 
 def get_settings() -> Settings:
-    """Build settings from environment variables (good models first, multi-key rotation)."""
+    """Build settings from environment variables (model is chosen per request by the frontend)."""
     api_keys = _collect_api_keys()
     api_key = api_keys[0] if api_keys else ""
-    model_name = os.getenv("LLM_MODEL") or os.getenv("GEMMA_MODEL") or "gemini-4-hydrogen"
-    raw_fallbacks = os.getenv("LLM_FALLBACK_MODELS") or os.getenv(
-        "GEMMA_FALLBACK_MODELS",
-        "gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite",
-    )
-    fallbacks = tuple(m.strip() for m in raw_fallbacks.split(",") if m.strip())
     thinking_level = (os.getenv("LLM_THINKING_LEVEL", "HIGH") or "HIGH").strip().upper()
     return Settings(
         gemini_api_key=api_key,
         gemini_api_keys=api_keys,
-        model_name=model_name,
-        fallback_models=fallbacks,
+        model_name="frontend-selected",
+        fallback_models=(),
         max_api_retries=int(os.getenv("LLM_API_RETRIES", "2")),
         max_context_examples=int(os.getenv("MAX_CONTEXT_EXAMPLES", "3")),
         request_timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "180")),

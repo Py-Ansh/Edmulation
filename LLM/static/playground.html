@@ -252,6 +252,20 @@
           </div>
           <div class="field-row" style="margin-top:0.75rem;align-items:center;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.65rem;">
+              <label for="modelSelect" style="font-size:0.88rem;color:var(--muted);">Model:</label>
+              <select id="modelSelect" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0.42rem 0.65rem;font-size:0.88rem;">
+                <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
+                <option value="gemini-3.8-flash" selected>Gemini 3.8 Flash</option>
+                <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+                <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
+                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+              </select>
+              <label for="renderModeSelect" style="font-size:0.88rem;color:var(--muted);">View:</label>
+              <select id="renderModeSelect" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0.42rem 0.65rem;font-size:0.88rem;">
+                <option value="both" selected>2D + 3D</option>
+                <option value="2d">2D Only</option>
+                <option value="3d">3D Only</option>
+              </select>
               <label for="imageInput" style="font-size:0.88rem;color:var(--muted);">Reference image (optional):</label>
               <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="font-size:0.85rem;">
               <img id="imagePreview" alt="Uploaded diagram preview" style="display:none;height:44px;width:auto;border-radius:6px;border:1px solid var(--border);">
@@ -344,6 +358,8 @@
     const logsPre = document.getElementById('logsPre');
     const htmlPre = document.getElementById('htmlPre');
     const imageInput = document.getElementById('imageInput');
+    const modelSelect = document.getElementById('modelSelect');
+    const renderModeSelect = document.getElementById('renderModeSelect');
     const imagePreview = document.getElementById('imagePreview');
     const clearImageBtn = document.getElementById('clearImageBtn');
     const editInput = document.getElementById('editInput');
@@ -487,7 +503,7 @@
       setStatus(`Running Stage 1 research${uploadedImage ? ' (with uploaded image)' : ''}…`, false);
 
       try {
-        const payload = { topic };
+        const payload = { topic, model: modelSelect.value, render_mode: renderModeSelect.value };
         if (uploadedImage) payload.image = uploadedImage;
         const res = await fetch('/research', {
           method: 'POST',
@@ -543,7 +559,7 @@
       setStatus(`Running Stage 1 + Stage 2 + Playwright checks${uploadedImage ? ' (analyzing image)' : ''}…`, false);
 
       try {
-        const payload = { topic };
+        const payload = { topic, model: modelSelect.value, render_mode: renderModeSelect.value };
         if (uploadedImage) payload.image = uploadedImage;
         const res = await fetch('/generate?debug=true', {
           method: 'POST',
@@ -594,6 +610,8 @@
           equations: latestEquations,
           libraries: latestLibraries,
           brief: latestBrief,
+          model: modelSelect.value,
+          render_mode: renderModeSelect.value,
         };
         const res = await fetch('/edit?debug=true', {
           method: 'POST',

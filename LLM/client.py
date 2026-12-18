@@ -30,6 +30,17 @@ class TextGenerator(Protocol):
 class LLMClientError(RuntimeError):
     """Raised when the LLM backend is misconfigured or fails to respond."""
 
+    def __init__(self, message: str, status_code: int = 502) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class LLMServiceUnavailableError(LLMClientError):
+    """Raised when all API keys fail with transient/503/quota errors on the selected model."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, status_code=503)
+
 
 def _is_transient_error(exc: Exception) -> bool:
     """Return True for rate-limit (429) or temporary capacity (503/500) errors."""
@@ -85,10 +96,8 @@ class GemmaClient:
             resolved_keys = settings.gemini_api_keys
         self.api_keys: tuple[str, ...] = resolved_keys
         self.api_key: str = resolved_keys[0] if resolved_keys else ""
-        self.model = model or settings.model_name
-        self.fallback_models = (
-            fallback_models if fallback_models is not None else settings.fallback_models
-        )
+        self.model = (model or "").strip()
+        self.fallback_models = tuple(fallback_models) if fallback_models is not None else ()
         self.max_retries = max_retries if max_retries is not None else settings.max_api_retries
         self.timeout_seconds = (
             timeout_seconds if timeout_seconds is not None else settings.request_timeout_seconds
@@ -98,9 +107,9 @@ class GemmaClient:
         self._client: genai.Client | None = None
         self._clients_by_key: dict[str, genai.Client] = {}
 
-    def _get_client(self, api_key: str | None = None) -> genai.Client:
+    def _get_client(self, api_key: str | None = None, api_version: str | None = None) -> genai.Client:
         # Preserve direct `client._client = FakeGenAI()` injection used in unit tests.
-        if self._client is not None and (api_key is None or api_key == self.api_key):
+        if self._client is not None and api_version is None and (api_key is None or api_key == self.api_key):
             return self._client
         key = api_key or self.api_key
         if not key:
@@ -108,14 +117,20 @@ class GemmaClient:
                 "Missing GEMINI_API_KEY / GEMINI_API_KEYS (or GOOGLE_API_KEY). "
                 "Set 1 to 4 keys in your environment or LLM/.env."
             )
-        cached = self._clients_by_key.get(key)
+        cache_key = f"{key}:{api_version or 'default'}"
+        cached = self._clients_by_key.get(cache_key)
+        if cached is None and api_version is None:
+            cached = self._clients_by_key.get(key)
         if cached is None:
+            http_kwargs: dict[str, Any] = {"timeout": self.timeout_seconds * 1000}
+            if api_version:
+                http_kwargs["api_version"] = api_version
             cached = genai.Client(
                 api_key=key,
-                http_options=types.HttpOptions(timeout=self.timeout_seconds * 1000),
+                http_options=types.HttpOptions(**http_kwargs),
             )
-            self._clients_by_key[key] = cached
-            if self._client is None and key == self.api_key:
+            self._clients_by_key[cache_key] = cached
+            if self._client is None and key == self.api_key and api_version is None:
                 self._client = cached
         return cached
 
@@ -156,11 +171,16 @@ class GemmaClient:
         messages: list[dict[str, Any]],
         temperature: float = 0.3,
     ) -> str:
-        """Send request trying each good model across all API keys before falling back."""
+        """Send request trying the chosen model across all API keys (no auto model switching)."""
         if self._client is None and not self.api_keys:
             raise LLMClientError(
                 "Missing GEMINI_API_KEY / GEMINI_API_KEYS (or GOOGLE_API_KEY). "
                 "Set 1 to 4 keys in your environment or LLM/.env."
+            )
+        if not self.model:
+            raise LLMClientError(
+                "No model specified. Select a model from the frontend.",
+                status_code=400,
             )
         contents: list[types.Content] = []
         text_chars = len(system)
@@ -199,7 +219,8 @@ class GemmaClient:
                 total_keys = len(usable_keys)
 
                 for key_pos, api_key in enumerate(usable_keys, start=1):
-                    client = self._get_client(api_key=api_key)
+                    api_version = "v1beta" if model_name.endswith("-preview") else None
+                    client = self._get_client(api_key=api_key, api_version=api_version)
                     config = self._build_config(model_name, system, temperature, use_thinking=allow_thinking)
                     active_thinking = (
                         self.thinking_level
@@ -303,6 +324,11 @@ class GemmaClient:
                         last_exc,
                     )
                     time.sleep(delay)
+
+        if last_exc is not None and _is_transient_error(last_exc):
+            raise LLMServiceUnavailableError(
+                f"Service unavailable: {candidates[-1]} returned 503/transient failure across all configured API keys ({last_exc})"
+            ) from last_exc
 
         raise LLMClientError(
             f"Google GenAI request failed after retries across {candidates}: {last_exc}"

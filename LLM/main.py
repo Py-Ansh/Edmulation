@@ -38,6 +38,18 @@ def get_llm_client() -> TextGenerator:
     return GemmaClient()
 
 
+def _resolve_request_client(client: TextGenerator, requested_model: str | None) -> TextGenerator:
+    """Require frontend-selected model for real requests and rotate keys only within that model."""
+    if type(client) is GemmaClient:
+        if not requested_model:
+            raise HTTPException(
+                status_code=422,
+                detail="No model specified. Please select a model in the frontend.",
+            )
+        return GemmaClient(model=requested_model, fallback_models=())
+    return client
+
+
 def get_html_validator() -> HTMLValidator:
     """FastAPI dependency returning the Playwright HTML validator (overrideable in tests)."""
     return PlaywrightValidator()
@@ -69,12 +81,18 @@ def research(
 ) -> ResearchResponse:
     """Stage 1 endpoint: generate and validate a knowledge brief for a topic (+ optional image)."""
     image_payload = request.image.model_dump() if request.image else None
+    active_client = _resolve_request_client(client, request.model)
     try:
-        result = run_stage1(topic=request.topic, client=client, image=image_payload)
+        result = run_stage1(
+            topic=request.topic,
+            client=active_client,
+            image=image_payload,
+            render_mode=request.render_mode,
+        )
     except Stage1ValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LLMClientError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=getattr(exc, "status_code", 502), detail=str(exc)) from exc
 
     return ResearchResponse(
         topic=request.topic,
@@ -104,20 +122,27 @@ def generate_simulation(
     """Two-stage endpoint: research topic (+ optional image) -> build & Playwright-validate simulation HTML."""
     logs: list[AttemptLog] = []
     image_payload = request.image.model_dump() if request.image else None
+    active_client = _resolve_request_client(client, request.model)
     try:
-        stage1_result = run_stage1(topic=request.topic, client=client, image=image_payload)
+        stage1_result = run_stage1(
+            topic=request.topic,
+            client=active_client,
+            image=image_payload,
+            render_mode=request.render_mode,
+        )
         logs.append(AttemptLog(stage="stage1", attempt=stage1_result.attempts, ok=True))
     except Stage1ValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LLMClientError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=getattr(exc, "status_code", 502), detail=str(exc)) from exc
 
     try:
         stage2_result = run_stage2(
             brief=stage1_result.brief,
-            client=client,
+            client=active_client,
             validator=validator,
             max_attempts=3,
+            render_mode=request.render_mode,
         )
         logs.extend(stage2_result.attempt_logs)
     except Stage2BuildError as exc:
@@ -131,7 +156,7 @@ def generate_simulation(
             },
         )
     except LLMClientError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=getattr(exc, "status_code", 502), detail=str(exc)) from exc
 
     out = stage2_result.output
     return GenerateResponse(
@@ -139,6 +164,7 @@ def generate_simulation(
         explanation=out.explanation,
         equations=out.equations,
         libraries=out.libraries,
+        render_mode=out.render_mode,
         html=out.html,
         brief=stage1_result.brief if debug else None,
         attempt_logs=logs if debug else None,
@@ -158,11 +184,12 @@ def edit_simulation(
 ) -> GenerateResponse | JSONResponse:
     """Text-only endpoint to edit an existing simulation HTML and Playwright-validate the update."""
     logs: list[AttemptLog] = []
+    active_client = _resolve_request_client(client, request.model)
     try:
         stage2_result = run_stage2_edit(
             current_html=request.current_html,
             instruction=request.instruction,
-            client=client,
+            client=active_client,
             title=request.title,
             explanation=request.explanation,
             equations=request.equations,
@@ -170,6 +197,7 @@ def edit_simulation(
             brief=request.brief,
             validator=validator,
             max_attempts=3,
+            render_mode=request.render_mode,
         )
         logs.extend(stage2_result.attempt_logs)
     except Stage2BuildError as exc:
@@ -183,7 +211,7 @@ def edit_simulation(
             },
         )
     except LLMClientError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=getattr(exc, "status_code", 502), detail=str(exc)) from exc
 
     out = stage2_result.output
     return GenerateResponse(
@@ -191,6 +219,7 @@ def edit_simulation(
         explanation=out.explanation,
         equations=out.equations,
         libraries=out.libraries,
+        render_mode=out.render_mode,
         html=out.html,
         brief=request.brief if debug else None,
         attempt_logs=logs if debug else None,

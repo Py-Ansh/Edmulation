@@ -218,6 +218,38 @@ LIBRARY_CATALOG: dict[str, LibrarySpec] = {
             "  { margin: { t: 25, r: 15, b: 40, l: 45 }, xaxis: { title: 'x' }, yaxis: { title: 'y' } });"
         ),
     ),
+    "tailwindcss": LibrarySpec(
+        name="tailwindcss",
+        global_name="",
+        version="4.3.5",
+        when_to_use="Tailwind CSS v4 Browser CDN + Inter & JetBrains Mono fonts for polished spacing, cards, buttons, and typography.",
+        scripts=(
+            AssetRef(
+                url="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js",
+                sri="sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j",
+            ),
+        ),
+        styles=(
+            AssetRef(
+                url="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/400.css",
+                sri="sha384-MMt46wU4Awkp6fiNCUXSbW+0T79StZvN333bMQnVFzzWw3MmjWckZACAcaWFUtt/",
+            ),
+            AssetRef(
+                url="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/600.css",
+                sri="sha384-fgpAe6k9tWx3YoUzpC4se7tH/poGcqjq2seuGvRJ/lUred4/aqDzOuJeVzk+6CB9",
+            ),
+            AssetRef(
+                url="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.1/500.css",
+                sri="sha384-aoH1ewqr2JCQItENLgCNciLHT2EjCn2KaE2012ABmTlhnsApNP070lYTQoDR+vJG",
+            ),
+        ),
+        usage_snippet=(
+            "// Tailwind v4 Browser CDN + Inter (400, 600) & JetBrains Mono (500) are preloaded.\n"
+            "// Add in <head>: <style type=\"text/tailwindcss\">@theme { --font-sans: 'Inter', system-ui, sans-serif; --font-mono: 'JetBrains Mono', ui-monospace, monospace; }</style>\n"
+            "// NEVER write unlayered resets (* { margin: 0; padding: 0; }) or bare button/table rules in <style> — they override Tailwind v4 utilities.\n"
+            "// Always toggle complete literal Tailwind class names in JS (never template-interpolated class names)."
+        ),
+    ),
 }
 
 _EXTERNAL_SCRIPT_RE = re.compile(
@@ -226,6 +258,10 @@ _EXTERNAL_SCRIPT_RE = re.compile(
 )
 _EXTERNAL_LINK_RE = re.compile(
     r"<link\b[^>]*\bhref\s*=[^>]*>",
+    flags=re.IGNORECASE,
+)
+_EXTERNAL_CSS_IMPORT_RE = re.compile(
+    r"@import\s+(?:url\([^)]*\)|[\"'][^\"']*[\"'])\s*;?",
     flags=re.IGNORECASE,
 )
 _EXISTING_CSP_RE = re.compile(
@@ -261,8 +297,9 @@ def render_catalog_prompt(selected: list[str] | None = None) -> str:
     selected_set = set(selected) if selected is not None else None
     for spec in LIBRARY_CATALOG.values():
         if selected_set is None or spec.name in selected_set:
+            global_note = f", global `{spec.global_name}`" if spec.global_name else ""
             lines.append(
-                f"- {spec.name} (v{spec.version}, global `{spec.global_name}`): {spec.when_to_use}\n"
+                f"- {spec.name} (v{spec.version}{global_note}): {spec.when_to_use}\n"
                 f"  Usage:\n  ```js\n  {spec.usage_snippet.replace(chr(10), chr(10) + '  ')}\n  ```"
             )
     return "\n".join(lines)
@@ -363,9 +400,10 @@ _THREE_BRIDGE_SCRIPT_RE = re.compile(
 
 
 def strip_external_tags(html: str) -> str:
-    """Remove any external <script src>, <link href>, or old CSP meta tags written by the LLM."""
+    """Remove any external <script src>, <link href>, CSS @import, or old CSP meta tags written by the LLM."""
     cleaned = _EXTERNAL_SCRIPT_RE.sub("", html)
     cleaned = _EXTERNAL_LINK_RE.sub("", cleaned)
+    cleaned = _EXTERNAL_CSS_IMPORT_RE.sub("", cleaned)
     cleaned = _EXISTING_CSP_RE.sub("", cleaned)
     return cleaned
 

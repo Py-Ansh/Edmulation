@@ -1,4 +1,6 @@
 const express = require("express");
+const http = require("http");
+const https = require("https");
 const mongoose = require("mongoose");
 const crypto = require("crypto");
 
@@ -7,6 +9,68 @@ const isAuthenticated = require("../middleware/auth");
 
 const router = express.Router();
 
+const LLM_SERVICE_URL = (
+  process.env.LLM_SERVICE_URL || "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
+
+const LLM_TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS) || 900000;
+
+function postJson(url, payload, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const transport = parsed.protocol === "https:" ? https : http;
+    const body = JSON.stringify(payload);
+
+    const req = transport.request(
+      parsed,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          const raw = Buffer.concat(chunks).toString("utf8");
+          let data = null;
+          try {
+            data = JSON.parse(raw);
+          } catch {
+            data = null;
+          }
+          resolve({
+            status: res.statusCode || 502,
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            data,
+          });
+        });
+      }
+    );
+
+    req.on("timeout", () => {
+      const err = new Error("Upstream request timed out");
+      err.name = "TimeoutError";
+      req.destroy(err);
+    });
+
+    req.on("error", reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+]);
+
 function generateSlug(name) {
   const base = name
     .toLowerCase()
@@ -14,7 +78,7 @@ function generateSlug(name) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-  return `${base}-${crypto.randomBytes(4).toString("hex")}`;
+  return `${base || "simulation"}-${crypto.randomBytes(4).toString("hex")}`;
 }
 
 function isValidId(id) {
@@ -28,6 +92,318 @@ const CATEGORIES = [
   "mathematics",
   "other",
 ];
+
+const SELECTABLE_MODEL_ALIASES = {
+  "gemini-4-hydrogen": "gemini-4-hydrogen",
+  "gemini-3.8-flash": "gemini-3.8-flash",
+  "gemini-3.6-flash": "gemini-3.6-flash",
+  "gemini-3-flash-preview": "gemini-3-flash-preview",
+  "gemini-3-flash": "gemini-3-flash-preview",
+  "gemini-3.5-flash-lite": "gemini-3.5-flash-lite",
+};
+
+const VALID_RENDER_MODES = new Set(["2d", "both", "3d"]);
+
+function inferCategory(...texts) {
+  const combined = texts.filter(Boolean).join(" ").toLowerCase();
+
+  const rules = [
+    [
+      "physics",
+      /\b(physics|pendulum|projectile|gravity|orbit|kepler|wave|optics|refraction|lens|circuit|resistor|capacitor|magnetic|electric|force|momentum|kinematics|spring|harmonic|doppler|fluid|bernoulli|oscillation|mechanics)\b/g,
+    ],
+    [
+      "chemistry",
+      /\b(chemistry|chemical|titration|acid|base|ph|molar|molecule|orbital|reaction|thermochemistry|electrochem|redox|buffer|enthalpy|ideal gas|stoichiometry)\b/g,
+    ],
+    [
+      "biology",
+      /\b(biology|cell|dna|rna|enzyme|gene|protein|neuron|ecosystem|predator|prey|population|mitosis|osmosis|photosynthesis|epidemic|sir model)\b/g,
+    ],
+    [
+      "mathematics",
+      /\b(math|mathematics|calculus|derivative|integral|matrix|eigen|fourier|taylor|geometry|trigonometry|sine|cosine|probability|statistics|fractal|vector field|differential equation)\b/g,
+    ],
+  ];
+
+  let bestCategory = "other";
+  let bestScore = 0;
+
+  for (const [category, pattern] of rules) {
+    const matches = combined.match(pattern);
+    const score = matches ? matches.length : 0;
+    if (score > bestScore) {
+      bestScore = score;
+      bestCategory = category;
+    }
+  }
+
+  return bestCategory;
+}
+
+function normalizeImagePayload(image) {
+  if (image === undefined || image === null) {
+    return null;
+  }
+
+  if (typeof image !== "object") {
+    const err = new Error("Invalid image payload");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const rawMime = String(image.mimeType || image.mime_type || "")
+    .trim()
+    .toLowerCase();
+  const mimeType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+    const err = new Error("Unsupported image format. Use PNG, JPEG, WEBP, or GIF.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let data = typeof image.data === "string" ? image.data.trim() : "";
+  const commaIdx = data.indexOf(",");
+  if (data.startsWith("data:") && commaIdx !== -1) {
+    data = data.slice(commaIdx + 1).trim();
+  }
+
+  if (!data || data.length < 8) {
+    const err = new Error("Uploaded image data is invalid or empty.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  return {
+    mime_type: mimeType,
+    data,
+  };
+}
+
+router.post("/generate", isAuthenticated, async (req, res) => {
+  try {
+    const {
+      prompt,
+      topic,
+      image,
+      model,
+      render_mode,
+      renderMode,
+      visibility,
+      category,
+      allowComments,
+    } = req.body || {};
+
+    const rawRenderMode =
+      render_mode !== undefined ? render_mode : renderMode;
+    const normalizedRenderMode =
+      rawRenderMode === undefined || rawRenderMode === null || String(rawRenderMode).trim() === ""
+        ? "both"
+        : String(rawRenderMode).trim().toLowerCase();
+    if (!VALID_RENDER_MODES.has(normalizedRenderMode)) {
+      return res.status(400).json({
+        message: "Invalid render_mode. Choose '2d', 'both', or '3d'.",
+      });
+    }
+
+    let selectedModel = null;
+    if (model === undefined || model === null || String(model).trim() === "") {
+      return res.status(400).json({
+        message: "Please select an AI model before generating.",
+      });
+    }
+
+    const normalizedKey = String(model).trim().toLowerCase();
+    selectedModel = SELECTABLE_MODEL_ALIASES[normalizedKey] || null;
+    if (!selectedModel) {
+      return res.status(400).json({
+        message:
+          "Invalid model selected. Choose Gemini 4 Hydrogen, Gemini 3.8 Flash, Gemini 3.6 Flash, Gemini 3 Flash, or Gemini 3.5 Flash-Lite.",
+      });
+    }
+
+    const rawPrompt =
+      typeof prompt === "string"
+        ? prompt
+        : typeof topic === "string"
+          ? topic
+          : "";
+    const cleanedPrompt = rawPrompt.trim();
+
+    if (cleanedPrompt.length > 300) {
+      return res.status(400).json({
+        message: "Prompt must be 300 characters or fewer",
+      });
+    }
+
+    let normalizedImage = null;
+    try {
+      normalizedImage = normalizeImagePayload(image);
+    } catch (validationError) {
+      return res.status(validationError.statusCode || 400).json({
+        message: validationError.message,
+      });
+    }
+
+    if (!normalizedImage && cleanedPrompt.length < 2) {
+      return res.status(400).json({
+        message: "Please enter a prompt (at least 2 characters) or upload an image",
+      });
+    }
+
+    if (
+      visibility !== undefined &&
+      !["public", "private"].includes(visibility)
+    ) {
+      return res.status(400).json({
+        message: "Invalid visibility",
+      });
+    }
+
+    if (category !== undefined && category !== "" && !CATEGORIES.includes(category)) {
+      return res.status(400).json({
+        message: "Invalid category",
+      });
+    }
+
+    if (
+      allowComments !== undefined &&
+      typeof allowComments !== "boolean"
+    ) {
+      return res.status(400).json({
+        message: "allowComments must be a boolean",
+      });
+    }
+
+    const fastApiPayload = {
+      topic: cleanedPrompt,
+      model: selectedModel,
+      render_mode: normalizedRenderMode,
+    };
+
+    if (normalizedImage) {
+      fastApiPayload.image = normalizedImage;
+    }
+
+    req.setTimeout(LLM_TIMEOUT_MS + 5000);
+    res.setTimeout(LLM_TIMEOUT_MS + 5000);
+
+    let llmResponse;
+    try {
+      llmResponse = await postJson(
+        `${LLM_SERVICE_URL}/generate`,
+        fastApiPayload,
+        LLM_TIMEOUT_MS
+      );
+    } catch (networkError) {
+      if (
+        networkError.name === "TimeoutError" ||
+        networkError.name === "AbortError"
+      ) {
+        return res.status(504).json({
+          message: "Simulation generation timed out. Please try again.",
+        });
+      }
+
+      console.error("FastAPI connection error:", networkError);
+      return res.status(503).json({
+        message: "Simulation AI service is unavailable. Please try again shortly.",
+      });
+    }
+
+    const llmData = llmResponse.data;
+
+    if (!llmResponse.ok) {
+      const upstreamMessage =
+        llmData?.detail ||
+        llmData?.error ||
+        llmData?.message ||
+        "Failed to generate simulation";
+
+      const status =
+        (llmResponse.status >= 400 && llmResponse.status < 500) ||
+        llmResponse.status === 503 ||
+        llmResponse.status === 504
+          ? llmResponse.status
+          : 502;
+
+      return res.status(status).json({
+        message: typeof upstreamMessage === "string"
+          ? upstreamMessage
+          : "Failed to generate simulation",
+      });
+    }
+
+    if (
+      !llmData ||
+      typeof llmData.html !== "string" ||
+      !llmData.html.trim()
+    ) {
+      return res.status(502).json({
+        message: "Simulation service returned empty HTML content",
+      });
+    }
+
+    const name =
+      String(llmData.title || cleanedPrompt || "Generated Simulation")
+        .trim()
+        .slice(0, 120) || "Generated Simulation";
+
+    const description =
+      String(llmData.explanation || `Interactive simulation for ${name}`)
+        .trim()
+        .slice(0, 500) || `Interactive simulation for ${name}`;
+
+    const selectedVisibility = visibility || "private";
+    const selectedCategory =
+      category && CATEGORIES.includes(category)
+        ? category
+        : inferCategory(cleanedPrompt, name, description);
+
+    const tags = Array.isArray(llmData.libraries)
+      ? [
+          ...new Set(
+            llmData.libraries
+              .map((item) => String(item || "").trim().toLowerCase())
+              .filter(Boolean)
+          ),
+        ].slice(0, 8)
+      : [];
+
+    const savedRenderMode =
+      typeof llmData.render_mode === "string" &&
+      VALID_RENDER_MODES.has(llmData.render_mode)
+        ? llmData.render_mode
+        : normalizedRenderMode;
+
+    const simulation = await Simulation.create({
+      name,
+      description,
+      htmlContent: llmData.html,
+      userId: req.user.id,
+      slug: generateSlug(name),
+      visibility: selectedVisibility,
+      category: selectedCategory,
+      renderMode: savedRenderMode,
+      tags,
+      publishedAt: selectedVisibility === "public" ? new Date() : null,
+      allowComments:
+        allowComments !== undefined ? allowComments : true,
+    });
+
+    return res.status(201).json({
+      message: "Simulation generated and saved successfully",
+      simulation,
+    });
+  } catch (error) {
+    console.error("Generate simulation proxy error:", error);
+
+    return res.status(500).json({
+      message: "Failed to generate and save simulation",
+    });
+  }
+});
 
 router.post("/", isAuthenticated, async (req, res) => {
   try {

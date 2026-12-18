@@ -223,11 +223,8 @@ class Phase4Tests(unittest.TestCase):
             settings.gemini_api_keys,
             ("key-alpha", "key-beta", "key-gamma", "key-delta"),
         )
-        self.assertEqual(settings.model_name, "gemini-4-hydrogen")
-        self.assertEqual(
-            settings.fallback_models,
-            ("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
-        )
+        self.assertEqual(settings.model_name, "frontend-selected")
+        self.assertEqual(settings.fallback_models, ())
 
     def test_client_rotates_all_keys_on_good_model_before_falling_back_to_flash_lite(self) -> None:
         from LLM.client import GemmaClient
@@ -458,6 +455,68 @@ class Phase4Tests(unittest.TestCase):
             self.assertTrue(body["attempt_logs"][0]["ok"])
         finally:
             app.dependency_overrides.clear()
+
+    def test_render_mode_2d_3d_and_edit_preservation(self) -> None:
+        from LLM.libraries import inject_security_and_libraries
+        from LLM.research.stage1 import build_stage1_system_prompt, run_stage1
+        from LLM.stage2 import build_stage2_system_prompt, run_stage2, run_stage2_edit
+        from LLM.validator import PlaywrightValidator
+
+        # 1. Stage 1 prompts & library hygiene per render_mode
+        p2d = build_stage1_system_prompt("2d")
+        p3d = build_stage1_system_prompt("3d")
+        pboth = build_stage1_system_prompt("both")
+        self.assertIn("NO Three.js, NO WebGL", p2d)
+        self.assertIn("3D-Only Mode", p3d)
+        self.assertIn("## 7. Isolated Synced 2D Scientific Canvas Blueprint", pboth)
+
+        brief_2d = _valid_brief_dict()
+        brief_2d["recommended_libraries"] = ["threejs", "chartjs", "katex"]
+        brief_2d["detailed_prompt"] = (
+            "## 1. Architecture\n2D Pure Canvas\n## 2. UI Layout\nDock\n"
+            "## 3. 2D Scene\nWorld bounds [-2, 2]\n## 4. 2D Apparatus\n" + ("Vector details. " * 90)
+            + "\n## 5. Physics\nRK4\n## 6. Parameters\n8 presets\n"
+            "## 7. Telemetry\nBelow viewport\n## 8. 4 Real-Time Graphs\nCharts\n## 9. KaTeX\nEqs\n## 10. Checks\nHiDPI"
+        )
+        fake_2d_html = (
+            "<!DOCTYPE html><html><head><title>2D Pendulum</title></head>"
+            "<body><div class='viewport-stage' style='width:600px;height:340px;'>"
+            "<canvas id='view-2d' width='600' height='340'></canvas></div>"
+            "<div id='eq'>$$T = 2\\pi\\sqrt{L/g}$$</div>"
+            "<script>const c=document.getElementById('view-2d');const ctx=c.getContext('2d');"
+            "ctx.fillStyle='#080a0f';ctx.fillRect(0,0,600,340);"
+            "ctx.fillStyle='#38bdf8';ctx.beginPath();ctx.arc(300,200,20,0,Math.PI*2);ctx.fill();"
+            "renderMathInElement(document.getElementById('eq'));</script></body></html>"
+        )
+        fake = FakeLLMClient([json.dumps(brief_2d), fake_2d_html])
+        s1 = run_stage1("simple pendulum", client=fake, render_mode="2d")
+        self.assertEqual(s1.brief.render_mode, "2d")
+        self.assertNotIn("threejs", s1.brief.recommended_libraries)
+
+        s2 = run_stage2(brief=s1.brief, client=fake, validator=PlaywrightValidator(wait_ms=300), render_mode="2d")
+        self.assertEqual(s2.output.render_mode, "2d")
+        self.assertNotIn("threejs", s2.output.libraries)
+        self.assertNotIn('type="importmap"', s2.output.html)
+
+        # 2. run_stage2_edit on 2D-only simulation preserves 2D mode without adding Three.js
+        edited_2d_html = fake_2d_html.replace("#38bdf8", "#22c55e")
+        fake_edit = FakeLLMClient([edited_2d_html])
+        edit_res = run_stage2_edit(
+            current_html=s2.output.html,
+            instruction="Make the bob emerald green",
+            client=fake_edit,
+            libraries=s2.output.libraries,
+            validator=PlaywrightValidator(wait_ms=300),
+        )
+        self.assertEqual(edit_res.output.render_mode, "2d")
+        self.assertNotIn("threejs", edit_res.output.libraries)
+        self.assertNotIn('type="importmap"', edit_res.output.html)
+        self.assertIn("HIGH-DPI 2D SCIENTIFIC CANVAS", fake_edit.calls[0]["system"])
+
+        # 3. 3D-only system prompt forbids 2D canvas toggle
+        s2_3d_sys = build_stage2_system_prompt(render_mode="3d")
+        self.assertIn("DO NOT create `#view-2d`", s2_3d_sys)
+        self.assertNotIn("SYNCED 2D CANVAS", s2_3d_sys)
 
 
 if __name__ == "__main__":

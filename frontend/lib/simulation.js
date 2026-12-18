@@ -1,6 +1,15 @@
 import api from "@/lib/api";
 
 const simulationAPI = {
+    generate: async (data, accessToken) => {
+        const res = await api.post("/simulations/generate", data, {
+            timeout: 900000,
+            headers: {
+                Authorization: `Bearer ${accessToken}`,
+            },
+        });
+        return res.data;
+    },
     save: async (data, accessToken) => {
         const res = await api.post("/simulations", data, {
             headers: {

@@ -15,7 +15,7 @@ from .libraries import (
     render_catalog_prompt,
     strip_injected_shell,
 )
-from .schemas import AttemptLog, KnowledgeBrief, Stage2Output
+from .schemas import AttemptLog, KnowledgeBrief, RenderMode, Stage2Output
 from .validator import HTMLValidator
 
 logger = logging.getLogger("llm.stage2")
@@ -46,21 +46,28 @@ def extract_raw_html(text: str) -> str:
     return sliced
 
 
-def _resolve_stage2_libraries(brief: KnowledgeBrief) -> list[str]:
-    """Derive library names from the Stage 1 brief and detailed blueprint."""
+def _resolve_stage2_libraries(
+    brief: KnowledgeBrief,
+    render_mode: RenderMode | None = None,
+) -> list[str]:
+    """Derive library names from the Stage 1 brief, blueprint, and target render_mode."""
+    mode = render_mode or getattr(brief, "render_mode", "both") or "both"
     libs = list(brief.recommended_libraries or [])
     spec = brief.detailed_prompt or ""
     if brief.equations and "katex" not in libs:
         libs.append("katex")
     if brief.visualization.graphs and "chartjs" not in libs:
         libs.append("chartjs")
-    if (
-        ("THREE." in spec or "OrbitControls" in spec or "threejs" in spec.lower())
-        and "threejs" not in libs
+    if mode == "2d":
+        libs = [lib for lib in libs if lib != "threejs"]
+    elif (
+        mode in ("3d", "both")
+        and ("threejs" not in libs)
+        and (mode == "3d" or "THREE." in spec or "OrbitControls" in spec or "threejs" in spec.lower() or not libs)
     ):
         libs.append("threejs")
-    if not libs:
-        libs = ["katex"]
+    if "tailwindcss" not in libs:
+        libs.append("tailwindcss")
     return libs
 
 
@@ -69,9 +76,14 @@ Implement the Stage 1 blueprint as ONE studio-grade, physically accurate, bug-fr
 
 === 1. OUTPUT & SECURITY CONTRACT (NON-NEGOTIABLE) ===
 - Output RAW HTML ONLY: start with `<!DOCTYPE html>` and end with `</html>`. No prose, no JSON wrapper, no markdown fences.
-- NEVER write `<script src=...>` or `<link href=...>`. NEVER reference Tailwind CDN, FontAwesome CDN, Google Fonts, or external images/HDRIs/fonts.
+- **Tailwind CSS v4 Cascade & Runtime Safety (CRITICAL):**
+  - Tailwind v4 Browser CDN (`@tailwindcss/browser@4`) + `Inter` (weights 400, 600) + `JetBrains Mono` (weight 500) are ALREADY preloaded by the server.
+  - **NEVER write unlayered global resets or generic element rules in `<style>`** (no `* { margin: 0; padding: 0; }`, no `button { ... }`, no `table { ... }`, no `h1 { ... }`). In Tailwind v4, unlayered CSS overrides `@layer utilities` and destroys Tailwind spacing, colors, and button classes!
+  - Put ONLY custom CSS inside `<style>` for: `.sim-slider` range track/thumb, dark slim scrollbars, `.viewport-stage` sizing, and `.chart-wrap` sizing.
+  - **NEVER construct Tailwind classes dynamically** via string concatenation (e.g., `` `bg-${color}-500` ``). Always toggle complete, literal static class names via `classList` or lookup maps so the browser runtime compiles them.
+  - Use inline `<svg>` (14–16px, `stroke="currentColor"`) or clean Unicode symbols for icons.
+- NEVER write `<script src=...>` or `<link href=...>`. NEVER reference FontAwesome CDN, Google Fonts, or external images/HDRIs/fonts (Tailwind CDN + `Inter` + `JetBrains Mono` are already injected).
 - NEVER call `fetch`, `XMLHttpRequest`, `WebSocket`, or `import(...)`.
-- Write ALL styling in pure CSS3 inside `<style>` and ALL icons as clean inline `<svg>` or Unicode symbols.
 
 === 2. ZERO-CRASH JAVASCRIPT RULES (PREVENT ATTEMPT-1 ERRORS) ===
 1. **Strict `fmt()` Rule (Zero `undefined.toFixed` Crashes):**
@@ -119,7 +131,7 @@ Implement the Stage 1 blueprint as ONE studio-grade, physically accurate, bug-fr
   - For 3D trajectories: pre-allocate a fixed-size `Float32Array(MAX_TRAIL * 3)` in `BufferGeometry`, update in place, and call `geom.setDrawRange(0, count)` + `posAttr.needsUpdate = true`.
 
 === 4. SYNCED 2D CANVAS & ZERO-GLITCH 3D <-> 2D SWITCHING ===
-- Wrap the main viewport in `<div class="viewport-stage">` with CSS `position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%; height: 540px; min-height: 480px; overflow: hidden; border-radius: 12px;`.
+- Wrap the main viewport in `<div class="viewport-stage">` with responsive CSS `position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%; height: clamp(320px, 58vh, 540px); min-height: 280px; overflow: hidden; border-radius: 12px;` (and `height: clamp(260px, 46vh, 380px);` on screens `<= 768px`) so it ALWAYS fits inside laptop and split-pane screens without vertical clipping.
 - Place `#view-3d` and `#view-2d` as `position: absolute; inset: 0; width: 100%; height: 100%;` children.
 - Implement ONE canonical `resizeActiveView()` called on `DOMContentLoaded`, `ResizeObserver`, `window.resize`, AND inside `setViewMode(mode)`:
   - For 3D: `const w = stage.clientWidth, h = stage.clientHeight; if (w < 10 || h < 10) return; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); renderer.render(scene, camera);`
@@ -131,23 +143,169 @@ Implement the Stage 1 blueprint as ONE studio-grade, physically accurate, bug-fr
 - Use `type: 'scatter'` with `showLine: true`, `scales: { x: { type: 'linear', ... }, y: { type: 'linear', ... } }`, `animation: false`, `responsive: true`, `maintainAspectRatio: false`.
 - NEVER use `data.labels` or category axes. Populate `datasets[i].data` with `{ x: Number, y: Number }` points from ONE shared `HISTORY` array (max 800 points). Update via `chart.update('none')`.
 
-=== 6. PURE CSS3 DARK-GLASS LAYOUT STANDARD ===
-- Background `#050507`, glass card `background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.09); border-radius: 12px; backdrop-filter: blur(12px);`.
-- Header: `min-height: 56px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px;` with `white-space: nowrap` compact buttons.
-- Main grid: `display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px;` (collapsing cleanly below 960px).
-- Apply `font-variant-numeric: tabular-nums;` to all HUD values, slider readouts, summary cards, and comparison cells.
+=== 6. STUDIO-GRADE TAILWIND CSS v4 DESIGN SYSTEM (ZERO CANVAS OVERLAYS) ===
+- **Color & Surface Discipline (Dark Scientific Instrument Aesthetic):**
+  - Body: `<body class="bg-[#050507] text-zinc-100 font-sans antialiased overflow-x-hidden selection:bg-sky-500/30">`
+  - Primary card container: `bg-zinc-900/70 border border-white/[0.08] rounded-xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]`
+  - Nested recess / segmented track / telemetry tile: `bg-zinc-950/75 border border-white/[0.06] rounded-lg`
+  - Keep accents disciplined: use `sky-500`/`sky-400` for primary CTA, active tabs, and slider progress; `emerald-400` for live status; `amber-400` for paused; `rose-400` for clear/destructive actions; `zinc-400`/`zinc-500` for muted labels/units. Avoid loud neon rainbow gradients.
+  - Fonts: Add `<style type="text/tailwindcss">@theme { --font-sans: 'Inter', system-ui, sans-serif; --font-mono: 'JetBrains Mono', ui-monospace, monospace; }</style>` in `<head>`. Use `font-normal` (400) / `font-semibold` (600) for Inter and `font-mono font-medium tabular-nums` (500) for ALL numbers, readouts, slider values, and table cells.
+
+- **MANDATORY Custom `<style>` Block (Copy Exact Selectors — Fixes Sliders, Scrollbars & Viewport):**
+  Include ONLY these targeted CSS rules in `<style>` (never style bare `button`, `input`, `div`, or `*` padding/margin):
+  ```css
+  /* Slim dark scrollbars (sidebar, tables, equations) */
+  * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+
+  /* Studio-grade custom range slider (JS sets style.setProperty('--pct', pct + '%')) */
+  input[type="range"].sim-slider {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+    border-radius: 9999px; outline: none; cursor: pointer;
+    background: linear-gradient(to right, #38bdf8 var(--pct, 50%), rgba(255, 255, 255, 0.12) var(--pct, 50%));
+  }
+  input[type="range"].sim-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+    border-radius: 9999px; background: #38bdf8; border: 2px solid #09090b;
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0, 0, 0, 0.6);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  input[type="range"].sim-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.15); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+  }
+  input[type="range"].sim-slider::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 9999px; background: #38bdf8;
+    border: 2px solid #09090b; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+    transition: transform 0.12s ease;
+  }
+  .viewport-stage {
+    position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%;
+    height: clamp(320px, 58vh, 540px); min-height: 280px; overflow: hidden;
+  }
+  @media (max-width: 768px) { .viewport-stage { height: clamp(260px, 46vh, 380px); } }
+  .chart-wrap { position: relative; height: 240px; width: 100%; }
+  ```
+  In JS, write a tiny helper `updateSliderTrack(el)` that computes `((el.value - el.min) / (el.max - el.min || 1)) * 100` and sets `el.style.setProperty('--pct', pct + '%')` on init, on `input`, on preset load, and on restore defaults!
+
+- **Canonical Tailwind Component Recipes (Use Consistently Across Every Control):**
+  - **Primary CTA (`Start / Pause`):** `inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-zinc-950 text-xs font-semibold transition cursor-pointer shadow-sm shadow-sky-500/20 whitespace-nowrap`
+  - **Secondary Button (`Step`, `Reset`, `Replay`, `Record Run`, `Save`):** `inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 text-xs font-semibold transition cursor-pointer whitespace-nowrap`
+  - **Ghost Utility Button (`PNG`, `CSV`, `Fullscreen`, `Reset Cam`):** `inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] border border-transparent hover:border-white/10 text-xs font-medium transition cursor-pointer whitespace-nowrap`
+  - **Segmented Control Track (`3D | 2D`, `Speed`, `Camera Presets`):** `inline-flex items-center p-0.5 rounded-lg bg-zinc-950/90 border border-white/[0.08] gap-0.5`
+    - Inactive button: `px-2.5 py-1 rounded-md text-xs font-medium text-zinc-400 hover:text-zinc-200 transition cursor-pointer whitespace-nowrap`
+    - Active button classes: `bg-sky-500/20 text-sky-300 ring-1 ring-inset ring-sky-400/30`
+  - **Preset Chip Grid (8+ presets in sidebar):** `grid grid-cols-2 gap-1.5` where each chip is `text-left px-2.5 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.07] text-[11px] font-medium text-zinc-300 leading-tight transition cursor-pointer truncate` (active chip adds `bg-sky-500/15 border-sky-400/40 text-sky-200`).
+  - **Parameter Slider Row:** Label (`text-xs text-zinc-300`) on left + live value pill (`font-mono font-medium tabular-nums text-[11px] text-sky-300 bg-sky-500/10 border border-sky-400/20 px-1.5 py-0.5 rounded`) on right, above `<input type="range" class="sim-slider">`.
+  - **Pill Toggle Switch (for non-ideal effects / vector visibility):** Use `<label class="flex items-center justify-between gap-2 py-1 cursor-pointer select-none">` with `<input type="checkbox" class="sr-only peer">` + `<span class="relative w-8 h-4.5 rounded-full bg-zinc-800 border border-white/10 peer-checked:bg-sky-500 transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3.5 after:h-3.5 after:rounded-full after:bg-white after:transition-transform peer-checked:translate-x-3.5"></span>`.
+
+- **Exact Layout Structure (Responsive, Zero Overflow, Zero Canvas Overlays):**
+  - **Header:** `<header class="sticky top-0 z-30 min-h-14 bg-[#050507]/85 backdrop-blur-xl border-b border-white/[0.08] px-4 py-2 flex flex-wrap items-center justify-between gap-3">` — Title + status pill on left; `3D | 2D` segmented control + `PNG`, `CSV`, `Fullscreen` ghost buttons on right.
+  - **Main Grid:** `<div class="max-w-[1680px] mx-auto px-3 sm:px-4 py-4 grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-4 items-start">`
+  - **Left Sidebar (`<aside>`):** `w-full lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)] lg:overflow-y-auto flex flex-col gap-3 pr-0.5` containing Presets card, Parameters card, Toggles/Vectors card, and Save/Restore footer.
+  - **Right Main Column (`<main class="min-w-0 flex flex-col gap-4">`):**
+    1. **Viewport Card (`overflow-hidden`):**
+       - `<div class="viewport-stage">` containing **ONLY** `#view-3d` and `#view-2d` — **NEVER** put any `position: absolute` telemetry box, HUD, or badge inside `.viewport-stage`.
+       - **Unified Control & Camera Dock** directly below `.viewport-stage` (`border-t border-white/[0.08] bg-zinc-950/65 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5`): transport buttons + speed segmented pills on left; camera presets segmented pills + `Auto-Follow` + `Reset Cam` + inline color vector legend dots on right.
+    2. **Live Telemetry Strip:** `grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5` of compact readout tiles (`px-3 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.07]`).
+    3. **Summary Metric Cards:** `grid grid-cols-2 lg:grid-cols-4 gap-3` KPI cards.
+    4. **4 Chart.js Graphs:** `grid grid-cols-1 xl:grid-cols-2 gap-3`, each wrapped in a card with header + `<div class="chart-wrap">`.
+    5. **Comparison Mode Table:** Card with `Record Run` + `Clear Runs` buttons and `<div class="overflow-x-auto"><table class="w-full text-left text-xs">...` (numeric cells `font-mono tabular-nums text-right`).
+    6. **KaTeX Governing Equations:** `grid grid-cols-1 md:grid-cols-2 gap-3` cards, each equation container having `overflow-x-auto py-1`.
 
 PRELOADED LIBRARIES:
 __LIBRARY_CATALOG__"""
 
 
-def build_stage2_system_prompt(recommended_libraries: list[str] | None = None) -> str:
-    """Build the Stage 2 system prompt instructing faithful implementation of Stage 1's spec."""
-    selected = list(recommended_libraries) if recommended_libraries is not None else ["katex"]
+def build_stage2_system_prompt(
+    recommended_libraries: list[str] | None = None,
+    render_mode: RenderMode = "both",
+) -> str:
+    """Build the Stage 2 system prompt tailored to '2d', 'both', or '3d' render_mode."""
+    selected = (
+        list(recommended_libraries)
+        if recommended_libraries is not None
+        else (["katex", "tailwindcss"] if render_mode == "2d" else ["threejs", "katex", "tailwindcss"])
+    )
     if "katex" not in selected:
         selected.append("katex")
+    if "tailwindcss" not in selected:
+        selected.append("tailwindcss")
+    if render_mode == "2d":
+        selected = [lib for lib in selected if lib != "threejs"]
+    elif render_mode in ("3d", "both") and "threejs" not in selected and recommended_libraries is None:
+        selected.append("threejs")
+
     catalog_text = render_catalog_prompt(selected=selected)
-    return _STAGE2_SYSTEM_TEMPLATE.replace("__LIBRARY_CATALOG__", catalog_text)
+    prompt = _STAGE2_SYSTEM_TEMPLATE.replace("__LIBRARY_CATALOG__", catalog_text)
+
+    if render_mode == "2d":
+        prompt = prompt.replace(
+            "You are a principal scientific simulation web engineer and 3D technical artist.",
+            "You are a principal scientific simulation web engineer and 2D vector canvas designer.",
+        )
+        prompt = prompt.replace(
+            "   (4) 3D Three.js r187 Studio Module (`init3D`, `sync3D`, `setCameraPreset`, `resize3D`)\n"
+            "   (5) 2D Scientific Canvas Module (`init2D`, `render2D`, `resize2D`)\n"
+            "   (6) Chart.js 4.6.3 4-Graph Module (`initCharts`, `pushHistoryPoint`, `updateCharts`, `clearCharts`)\n"
+            "   (7) UI, HUD, Comparison Table, KaTeX, Presets, Save/Load, PNG Snapshot & CSV Export\n"
+            "   (8) `DOMContentLoaded` bootstrap, `ResizeObserver`, `setViewMode('3d'|'2d')`, and ONE `requestAnimationFrame` loop with fixed-`dt` accumulator (`acc += Math.min(rawDt, 0.05) * playbackSpeed`).",
+            "   (4) High-DPI 2D Scientific Canvas Module (`init2D`, `render2D`, `resize2D`)\n"
+            "   (5) Chart.js 4.6.3 4-Graph Module (`initCharts`, `pushHistoryPoint`, `updateCharts`, `clearCharts`)\n"
+            "   (6) UI, Telemetry, Comparison Table, KaTeX, Presets, Save/Load, PNG Snapshot & CSV Export\n"
+            "   (7) `DOMContentLoaded` bootstrap, `ResizeObserver`, and ONE `requestAnimationFrame` loop with fixed-`dt` accumulator (`acc += Math.min(rawDt, 0.05) * playbackSpeed`).",
+        )
+        old_34_start = prompt.index("=== 3. THREE.JS r187 STUDIO REALISM CONTRACT ===")
+        old_5_start = prompt.index("=== 5. CHART.JS 4.6.3 4-GRAPH CONTRACT ===")
+        contract_2d = (
+            "=== 3. HIGH-DPI 2D SCIENTIFIC CANVAS CONTRACT (NO THREE.JS / NO WEBGL) ===\n"
+            "- **FORBIDDEN IN 2D-ONLY MODE:** NEVER reference `THREE`, `WebGLRenderer`, or `OrbitControls`.\n"
+            "- Inside `<div class=\"viewport-stage\">`, render ONE crisp 2D `<canvas id=\"view-2d\" class=\"absolute inset-0 w-full h-full block\"></canvas>` (no `#view-3d`, no `3D | 2D` toggle).\n"
+            "- Implement canonical `resize2D()` called on `DOMContentLoaded`, `ResizeObserver`, and `window.resize`:\n"
+            "  `const rect = stage.getBoundingClientRect(); const w = Math.max(10, Math.round(rect.width)), h = Math.max(10, Math.round(rect.height)); const dpr = Math.min(window.devicePixelRatio || 1, 2);`\n"
+            "  `canvas2d.width = Math.round(w * dpr); canvas2d.height = Math.round(h * dpr); canvas2d.style.width = w + 'px'; canvas2d.style.height = h + 'px';`\n"
+            "  and ALWAYS begin `render2D()` with `ctx.setTransform(dpr, 0, 0, dpr, 0, 0);`.\n"
+            "- **Studio 2D Visual Bar:** `#080a0f` dark lab canvas with subtle minor/major engineering grid, labeled linear axes + physical scale bar, rich apparatus geometry using linear/radial gradients and crisp strokes, continuous alpha-faded trajectory trails, scaled vector arrows with filled arrowheads & dark-pill labels, and optional interactive drag/hover readout.\n\n"
+        )
+        prompt = prompt[:old_34_start] + contract_2d + prompt[old_5_start:]
+        prompt = prompt.replace(
+            "Title + status pill on left; `3D | 2D` segmented control + `PNG`, `CSV`, `Fullscreen` ghost buttons on right.",
+            "Title + status pill on left; ONLY `PNG`, `CSV`, and `Fullscreen` ghost buttons on right (**NO `3D | 2D` toggle button**).",
+        )
+        prompt = prompt.replace(
+            "- **Unified Control & Camera Dock** directly below `.viewport-stage` (`border-t border-white/[0.08] bg-zinc-950/65 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5`): transport buttons + speed segmented pills on left; camera presets segmented pills + `Auto-Follow` + `Reset Cam` + inline color vector legend dots on right.",
+            "- **Unified Control Dock** directly below `.viewport-stage` (`border-t border-white/[0.08] bg-zinc-950/65 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5`): transport buttons (`Start/Pause`, `Step`, `Reset`, `Replay`) + speed segmented pills on left; vector/layer toggles + inline color vector legend dots (plus `Reset View` if pan/zoom is used) on right (**NO 3D camera presets**).",
+        )
+    elif render_mode == "3d":
+        prompt = prompt.replace(
+            "   (4) 3D Three.js r187 Studio Module (`init3D`, `sync3D`, `setCameraPreset`, `resize3D`)\n"
+            "   (5) 2D Scientific Canvas Module (`init2D`, `render2D`, `resize2D`)\n"
+            "   (6) Chart.js 4.6.3 4-Graph Module (`initCharts`, `pushHistoryPoint`, `updateCharts`, `clearCharts`)\n"
+            "   (7) UI, HUD, Comparison Table, KaTeX, Presets, Save/Load, PNG Snapshot & CSV Export\n"
+            "   (8) `DOMContentLoaded` bootstrap, `ResizeObserver`, `setViewMode('3d'|'2d')`, and ONE `requestAnimationFrame` loop with fixed-`dt` accumulator (`acc += Math.min(rawDt, 0.05) * playbackSpeed`).",
+            "   (4) 3D Three.js r187 Studio Module (`init3D`, `sync3D`, `setCameraPreset`, `resize3D`)\n"
+            "   (5) Chart.js 4.6.3 4-Graph Module (`initCharts`, `pushHistoryPoint`, `updateCharts`, `clearCharts`)\n"
+            "   (6) UI, Telemetry, Comparison Table, KaTeX, Presets, Save/Load, PNG Snapshot & CSV Export\n"
+            "   (7) `DOMContentLoaded` bootstrap, `ResizeObserver`, and ONE `requestAnimationFrame` loop with fixed-`dt` accumulator (`acc += Math.min(rawDt, 0.05) * playbackSpeed`).",
+        )
+        old_4_start = prompt.index("=== 4. SYNCED 2D CANVAS & ZERO-GLITCH 3D <-> 2D SWITCHING ===")
+        old_5_start = prompt.index("=== 5. CHART.JS 4.6.3 4-GRAPH CONTRACT ===")
+        contract_3d_only = (
+            "=== 4. 3D VIEWPORT & RESIZE CONTRACT (3D ONLY — NO 2D CANVAS) ===\n"
+            "- **DO NOT create `#view-2d` or a `3D | 2D` toggle button.** This simulation runs strictly in 3D.\n"
+            "- Wrap `<div id=\"view-3d\" class=\"absolute inset-0 w-full h-full\"></div>` inside `<div class=\"viewport-stage\">` with CSS `position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%; height: clamp(320px, 58vh, 540px); min-height: 280px; overflow: hidden; border-radius: 12px;` (and `height: clamp(260px, 46vh, 380px);` on screens `<= 768px`).\n"
+            "- Implement ONE canonical `resize3D()` called on `DOMContentLoaded`, `ResizeObserver`, and `window.resize`:\n"
+            "  `const w = stage.clientWidth, h = stage.clientHeight; if (w < 10 || h < 10) return; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); renderer.render(scene, camera);`\n\n"
+        )
+        prompt = prompt[:old_4_start] + contract_3d_only + prompt[old_5_start:]
+        prompt = prompt.replace(
+            "Title + status pill on left; `3D | 2D` segmented control + `PNG`, `CSV`, `Fullscreen` ghost buttons on right.",
+            "Title + status pill on left; ONLY `PNG`, `CSV`, and `Fullscreen` ghost buttons on right (**NO `3D | 2D` toggle button**).",
+        )
+
+    return prompt
 
 
 class Stage2BuildError(RuntimeError):
@@ -171,45 +329,88 @@ def build_stage2_messages(
     brief: KnowledgeBrief,
     examples: list[dict] | None = None,  # unused: Stage 1 detailed_prompt is self-contained
     pitfalls_text: str | None = None,
+    render_mode: RenderMode | None = None,
 ) -> list[dict[str, Any]]:
     """Construct Stage 2 prompt from Stage 1's blueprint plus past Playwright error pitfalls."""
+    mode = render_mode or getattr(brief, "render_mode", "both") or "both"
     spec_text = brief.detailed_prompt.strip()
     pitfalls = format_error_pitfalls_prompt() if pitfalls_text is None else pitfalls_text.strip()
     pitfalls_block = f"\n\n---\n{pitfalls}" if pitfalls else ""
 
+    if mode == "2d":
+        closing_reminder = (
+            "Remember: PURE 2D Canvas (NO Three.js/WebGL), fmt() for all decimals, String.raw for all KaTeX strings, "
+            "HiDPI resize2D(), and linear {x, y} Chart.js graphs."
+        )
+    elif mode == "3d":
+        closing_reminder = (
+            "Remember: 3D ONLY (NO 2D canvas toggle), fmt() for all decimals, String.raw for all KaTeX strings, "
+            "Three.js r187 with RoomEnvironment IBL, and linear {x, y} Chart.js graphs."
+        )
+    else:
+        closing_reminder = (
+            "Remember: `fmt()` for all decimals, `String.raw` for all KaTeX strings, Three.js r187 with "
+            "`RoomEnvironment` IBL, linear `{x, y}` Chart.js graphs, and synced 3D <-> 2D resize."
+        )
+
     if spec_text:
         prompt = (
-            "Follow this Stage 1 engineering blueprint as the primary source of truth for 3D coordinates, "
-            "materials, 2D canvas rendering, JS state/parameter keys, presets, and 4 linear-axis charts:\n\n"
+            "Follow this Stage 1 engineering blueprint as the primary source of truth for scene coordinates, "
+            "apparatus geometry/materials, JS state/parameter keys, presets, and 4 linear-axis charts:\n\n"
             f"{spec_text}\n\n"
             "---\n"
             "Canonical equations & SI units reference (from Stage 1 JSON):\n"
             f"{brief.model_dump_json(include={'topic', 'equations', 'numerical_method'}, indent=2)}"
             f"{pitfalls_block}\n\n"
             "Implement EVERY section faithfully in ONE self-contained raw HTML5 document starting with "
-            "`<!DOCTYPE html>` and ending with `</html>`. Remember: `fmt()` for all decimals, `String.raw` "
-            "for all KaTeX strings, Three.js r187 with `RoomEnvironment` IBL, linear `{x, y}` Chart.js graphs, "
-            "and synced 3D <-> 2D resize."
+            f"`<!DOCTYPE html>` and ending with `</html>`. {closing_reminder}"
         )
     else:
         prompt = (
             "Build the complete, self-contained HTML5 simulation for this Stage 1 knowledge brief:\n\n"
             f"{brief.model_dump_json(exclude={'detailed_prompt'}, indent=2)}"
             f"{pitfalls_block}\n\n"
+            f"{closing_reminder}\n"
             "Output ONLY the raw HTML document starting with <!DOCTYPE html> and ending with </html>."
         )
     return [{"role": "user", "content": prompt}]
 
 
-def _detect_libraries_from_html(html: str, declared: list[str] | None = None) -> list[str]:
+def _infer_render_mode_from_html(
+    html: str,
+    brief: KnowledgeBrief | None = None,
+    declared: list[str] | None = None,
+) -> RenderMode:
+    """Infer '2d', '3d', or 'both' from brief metadata or existing HTML structure."""
+    if brief is not None and getattr(brief, "render_mode", None) in ("2d", "both", "3d"):
+        return brief.render_mode
+    libs_lower = {str(lib).strip().lower() for lib in (declared or ())}
+    has_three = ("threejs" in libs_lower) or ("THREE." in html) or ("OrbitControls" in html)
+    has_2d = ('id="view-2d"' in html) or ("id='view-2d'" in html) or ("setViewMode" in html)
+    if has_three and has_2d:
+        return "both"
+    if has_three:
+        return "3d"
+    return "2d"
+
+
+def _detect_libraries_from_html(
+    html: str,
+    declared: list[str] | None = None,
+    render_mode: RenderMode | None = None,
+) -> list[str]:
     """Infer required catalog libraries from existing HTML when editing."""
     libs = filter_known_libraries(list(declared or []))
-    if ("THREE." in html or "OrbitControls" in html) and "threejs" not in libs:
+    if render_mode == "2d":
+        libs = [lib for lib in libs if lib != "threejs"]
+    elif ("THREE." in html or "OrbitControls" in html or render_mode == "3d") and "threejs" not in libs:
         libs.append("threejs")
     if "new Chart(" in html and "chartjs" not in libs:
         libs.append("chartjs")
     if ("katex." in html or "renderMathInElement" in html or "katex" in html.lower()) and "katex" not in libs:
         libs.append("katex")
+    if "tailwindcss" not in libs:
+        libs.append("tailwindcss")
     if not libs:
         libs = ["katex"]
     return libs
@@ -261,6 +462,7 @@ def _build_and_validate_html(
     max_attempts: int,
     stage_prefix: str = "stage2",
     db_path: Path | str | None = None,
+    render_mode: RenderMode = "both",
 ) -> Stage2Result:
     """Shared generation + injection + Playwright validation/repair loop recording errors to SQLite."""
     settings = get_settings()
@@ -302,6 +504,7 @@ def _build_and_validate_html(
             explanation=explanation,
             equations=equations or [title],
             libraries=chosen_libs,
+            render_mode=render_mode,
             html=final_html,
         )
 
@@ -330,6 +533,19 @@ def _build_and_validate_html(
         logs.append(AttemptLog(stage=f"{stage_prefix}_validate", attempt=attempt, ok=False, error=last_error))
         if attempt < max_attempts:
             error_bullets = "\n".join(f"- {err}" for err in val_result.errors)
+            if render_mode == "2d":
+                canvas_fix_hint = (
+                    "- For blank/collapsed canvas or Chart errors: fix `canvas2d` HiDPI sizing (`resize2D()`, "
+                    "`ctx.setTransform(dpr, 0, 0, dpr, 0, 0)`), ensure non-empty initial draw on `#view-2d`, "
+                    "explicit `flex-shrink: 0; height: clamp(320px, 58vh, 540px); min-height: 280px;` on `.viewport-stage`, "
+                    "and Chart.js `type: 'scatter'` with `scales.x.type = 'linear'`.\n\n"
+                )
+            else:
+                canvas_fix_hint = (
+                    "- For blank/collapsed canvas or Chart errors: use Three.js r187 `RoomEnvironment` + "
+                    "`preserveDrawingBuffer: true`, explicit `flex-shrink: 0; height: clamp(320px, 58vh, 540px); "
+                    "min-height: 280px;` on `.viewport-stage`, and Chart.js `type: 'scatter'` with `scales.x.type = 'linear'`.\n\n"
+                )
             messages = [
                 base_messages[0],
                 {"role": "assistant", "content": extracted_html},
@@ -343,7 +559,7 @@ def _build_and_validate_html(
                         "and keep `\\n` escaped inside quoted CSV strings.\n"
                         "- For runtime `.toFixed` / `undefined`: use `fmt(val, decimals)` and define `DEFAULT_PARAMS`, `PRESETS`, `PARAMS`, `STATE` cleanly.\n"
                         "- For KaTeX / `$symbol$` leaks: replace any inline `$m$` / `$$` in UI text with Unicode `(m)` and call `katex.render(String.raw\\`...\\`, el)`.\n"
-                        "- For blank/collapsed canvas or Chart errors: use Three.js r187 `RoomEnvironment` + `preserveDrawingBuffer: true`, explicit `flex-shrink: 0; min-height: 480px;` on viewport, and Chart.js `type: 'scatter'` with `scales.x.type = 'linear'`.\n\n"
+                        f"{canvas_fix_hint}"
                         "Return ONLY the complete corrected raw HTML document starting with <!DOCTYPE html> "
                         "and ending with </html>."
                     ),
@@ -363,15 +579,18 @@ def run_stage2(
     validator: HTMLValidator | None = None,
     max_attempts: int = 3,
     db_path: Path | str | None = None,
+    render_mode: RenderMode | None = None,
 ) -> Stage2Result:
     """Generate raw HTML in Stage 2, inject CSP/libraries, validate in Playwright, and repair."""
-    target_libs = _resolve_stage2_libraries(brief)
-    system_prompt = build_stage2_system_prompt(recommended_libraries=target_libs)
+    mode: RenderMode = render_mode or getattr(brief, "render_mode", "both") or "both"
+    target_libs = _resolve_stage2_libraries(brief, render_mode=mode)
+    system_prompt = build_stage2_system_prompt(recommended_libraries=target_libs, render_mode=mode)
     pitfalls_text = format_error_pitfalls_prompt(db_path=db_path)
     base_messages = build_stage2_messages(
         brief=brief,
         examples=examples,
         pitfalls_text=pitfalls_text,
+        render_mode=mode,
     )
     return _build_and_validate_html(
         base_messages=base_messages,
@@ -385,6 +604,7 @@ def run_stage2(
         max_attempts=max_attempts,
         stage_prefix="stage2",
         db_path=db_path,
+        render_mode=mode,
     )
 
 
@@ -400,11 +620,17 @@ def run_stage2_edit(
     validator: HTMLValidator | None = None,
     max_attempts: int = 3,
     db_path: Path | str | None = None,
+    render_mode: RenderMode | None = None,
 ) -> Stage2Result:
     """Edit an existing simulation HTML using a text-only prompt and validate in Playwright."""
     clean_html = strip_injected_shell(current_html)
-    target_libs = _detect_libraries_from_html(clean_html, declared=libraries)
-    system_prompt = build_stage2_system_prompt(recommended_libraries=target_libs)
+    mode: RenderMode = render_mode or _infer_render_mode_from_html(
+        clean_html,
+        brief=brief,
+        declared=libraries,
+    )
+    target_libs = _detect_libraries_from_html(clean_html, declared=libraries, render_mode=mode)
+    system_prompt = build_stage2_system_prompt(recommended_libraries=target_libs, render_mode=mode)
     pitfalls_text = format_error_pitfalls_prompt(db_path=db_path)
     base_messages = build_stage2_edit_messages(
         clean_html=clean_html,
@@ -427,4 +653,5 @@ def run_stage2_edit(
         max_attempts=max_attempts,
         stage_prefix="stage2_edit",
         db_path=db_path,
+        render_mode=mode,
     )

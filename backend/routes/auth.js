@@ -248,7 +248,7 @@ router.post("/refresh", async (req, res) => {
           refreshTokens: { tokenHash: oldHash },
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!user) {

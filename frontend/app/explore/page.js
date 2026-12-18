@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import {
     FiArrowRight,
@@ -16,10 +17,104 @@ import {
     FiClock,
     FiLayers,
     FiPlus,
+    FiX,
     FiZap,
 } from "react-icons/fi";
 
+import { useAuth } from "@/context/AuthContext";
 import simulationAPI from "@/lib/simulation";
+
+const MAX_IMAGE_BASE64_CHARS = 850000;
+const RENDER_MODE_STORAGE_KEY = "sim_render_mode";
+const RENDER_MODE_OPTIONS = [
+    { label: "2D Only", value: "2d", hint: "Fastest • Best for smaller models" },
+    { label: "2D + 3D", value: "both", hint: "Synced 3D lab + 2D schematic" },
+    { label: "3D Only", value: "3d", hint: "Interactive 3D apparatus" },
+];
+const MODEL_OPTIONS = [
+    { label: "Gemini 4 Hydrogen", value: "gemini-4-hydrogen" },
+    { label: "Gemini 3.8 Flash", value: "gemini-3.8-flash" },
+    { label: "Gemini 3.6 Flash", value: "gemini-3.6-flash" },
+    { label: "Gemini 3 Flash", value: "gemini-3-flash-preview" },
+    { label: "Gemini 3.5 Flash-Lite", value: "gemini-3.5-flash-lite" },
+];
+const ALLOWED_IMAGE_TYPES = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+]);
+
+function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Failed to read image"));
+        reader.readAsDataURL(file);
+    });
+}
+
+function loadImageElement(src) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Failed to decode image"));
+        img.src = src;
+    });
+}
+
+async function prepareUploadImage(file) {
+    const originalUrl = await readFileAsDataUrl(file);
+    const originalComma = originalUrl.indexOf(",");
+    const originalBase64 =
+        originalComma !== -1 ? originalUrl.slice(originalComma + 1) : originalUrl;
+
+    if (originalBase64.length <= MAX_IMAGE_BASE64_CHARS) {
+        return {
+            preview: originalUrl,
+            mimeType: file.type,
+            data: originalBase64,
+            name: file.name,
+        };
+    }
+
+    const img = await loadImageElement(originalUrl);
+    const attempts = [
+        { maxSide: 1280, quality: 0.82 },
+        { maxSide: 960, quality: 0.72 },
+        { maxSide: 720, quality: 0.62 },
+    ];
+
+    for (const { maxSide, quality } of attempts) {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const compressedUrl = canvas.toDataURL("image/jpeg", quality);
+        const commaIdx = compressedUrl.indexOf(",");
+        const base64Data =
+            commaIdx !== -1 ? compressedUrl.slice(commaIdx + 1) : compressedUrl;
+
+        if (base64Data.length <= MAX_IMAGE_BASE64_CHARS) {
+            return {
+                preview: compressedUrl,
+                mimeType: "image/jpeg",
+                data: base64Data,
+                name: file.name,
+            };
+        }
+    }
+
+    throw new Error(
+        "Image is too large even after compression. Please pick a smaller image."
+    );
+}
 
 const LIMIT = 12;
 
@@ -96,11 +191,18 @@ function formatDate(date) {
     });
 }
 
+function formatRenderModeBadge(mode) {
+    if (mode === "2d") return "2D";
+    if (mode === "3d") return "3D";
+    return "2D + 3D";
+}
+
 function SimulationCard({ simulation }) {
     const creator =
         simulation.userId ||
         simulation.creator ||
         {};
+    const modeLabel = formatRenderModeBadge(simulation.renderMode);
 
     return (
         <Link
@@ -109,10 +211,15 @@ function SimulationCard({ simulation }) {
         >
             <div className="min-h-[220px] flex flex-col justify-between rounded-xl bg-[#111113] border border-zinc-800 p-5 transition-colors duration-200 hover:border-zinc-600">
 
-                <div className="flex items-center justify-between">
-                    <span className="text-xs text-zinc-500 capitalize">
-                        {simulation.category || "Other"}
-                    </span>
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        <span className="text-xs text-zinc-500 capitalize">
+                            {simulation.category || "Other"}
+                        </span>
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400">
+                            {modeLabel}
+                        </span>
+                    </div>
 
                     <FiArrowUpRight
                         size={17}
@@ -168,6 +275,9 @@ function SimulationCardSkeleton() {
 }
 
 export default function DiscoverPage() {
+    const router = useRouter();
+    const { user, accessToken, loading: authLoading, refreshAccessToken } = useAuth();
+
     const [simulations, setSimulations] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -185,10 +295,35 @@ export default function DiscoverPage() {
     });
 
     const [generationPrompt, setGenerationPrompt] = useState("");
+    const [selectedModel, setSelectedModel] = useState("gemini-3.8-flash");
+    const [renderMode, setRenderMode] = useState("both");
+    const [selectedImage, setSelectedImage] = useState(null);
     const [generationMessage, setGenerationMessage] = useState("");
+    const [generationStatus, setGenerationStatus] = useState("idle");
     const [generating, setGenerating] = useState(false);
 
     const requestId = useRef(0);
+    const imageInputRef = useRef(null);
+
+    useEffect(() => {
+        try {
+            const saved = window.localStorage.getItem(RENDER_MODE_STORAGE_KEY);
+            if (saved === "2d" || saved === "both" || saved === "3d") {
+                setRenderMode(saved);
+            }
+        } catch {
+            // ignore storage errors
+        }
+    }, []);
+
+    const handleSelectRenderMode = (mode) => {
+        setRenderMode(mode);
+        try {
+            window.localStorage.setItem(RENDER_MODE_STORAGE_KEY, mode);
+        } catch {
+            // ignore storage errors
+        }
+    };
 
     // Debounce search
     useEffect(() => {
@@ -249,42 +384,137 @@ export default function DiscoverPage() {
         };
     }, [fetchSimulations]);
 
+    const handleImageSelect = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+
+        if (!file) return;
+
+        if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+            setGenerationStatus("error");
+            setGenerationMessage(
+                "Please select a valid PNG, JPEG, WEBP, or GIF image."
+            );
+            return;
+        }
+
+        if (file.size > 10 * 1024 * 1024) {
+            setGenerationStatus("error");
+            setGenerationMessage("Image must be smaller than 10 MB.");
+            return;
+        }
+
+        try {
+            const prepared = await prepareUploadImage(file);
+            setSelectedImage(prepared);
+            setGenerationStatus("idle");
+            setGenerationMessage("");
+        } catch (err) {
+            setGenerationStatus("error");
+            setGenerationMessage(err.message || "Failed to load selected image.");
+        }
+    };
+
+    const removeSelectedImage = () => {
+        setSelectedImage(null);
+    };
+
     const handleGenerateSimulation = async (e) => {
         e.preventDefault();
 
         const prompt = generationPrompt.trim();
 
-        if (!prompt || generating) return;
+        if ((!prompt && !selectedImage) || generating || authLoading) return;
+
+        if (prompt.length > 300) {
+            setGenerationStatus("error");
+            setGenerationMessage("Prompt must be 300 characters or fewer.");
+            return;
+        }
+
+        let token = accessToken;
+        if (!token) {
+            token = await refreshAccessToken();
+        }
+
+        if (!token) {
+            setGenerationStatus("auth");
+            setGenerationMessage(
+                "Please log in to generate and save a simulation."
+            );
+            return;
+        }
+
+        const selectedModelLabel =
+            MODEL_OPTIONS.find((item) => item.value === selectedModel)?.label ||
+            selectedModel;
 
         setGenerating(true);
-        setGenerationMessage("");
+        setGenerationStatus("loading");
+        setGenerationMessage(
+            "Generating Your Simulation... This can take few minutes"
+        );
+
+        const payload = {
+            prompt,
+            model: selectedModel,
+            render_mode: renderMode,
+            ...(selectedImage
+                ? {
+                      image: {
+                          mimeType: selectedImage.mimeType,
+                          data: selectedImage.data,
+                      },
+                  }
+                : {}),
+        };
 
         try {
-            /*
-             * AI GENERATION API WILL BE CONNECTED HERE.
-             *
-             * Example:
-             *
-             * const response = await fetch("YOUR_API_ENDPOINT", {
-             *     method: "POST",
-             *     headers: {
-             *         "Content-Type": "application/json",
-             *         Authorization: `Bearer ${accessToken}`,
-             *     },
-             *     body: JSON.stringify({ prompt }),
-             * });
-             *
-             * const data = await response.json();
-             */
+            let data;
+            try {
+                data = await simulationAPI.generate(payload, token);
+            } catch (err) {
+                if (err.response?.status === 401) {
+                    const refreshed = await refreshAccessToken();
+                    if (!refreshed) {
+                        throw err;
+                    }
+                    data = await simulationAPI.generate(payload, refreshed);
+                } else {
+                    throw err;
+                }
+            }
 
-            setGenerationMessage(
-                "AI simulation generation will be available once the API is connected."
-            );
+            const slug = data?.simulation?.slug;
+            if (!slug) {
+                throw new Error("Generated simulation did not return a link.");
+            }
+
+            setGenerationPrompt("");
+            setSelectedImage(null);
+            setGenerationStatus("idle");
+            setGenerationMessage("");
+            router.push(`/simulation/${slug}`);
         } catch (err) {
             console.error("Generation error:", err);
-            setGenerationMessage(
-                "Something went wrong. Please try again."
-            );
+            if (err.response?.status === 401) {
+                setGenerationStatus("auth");
+                setGenerationMessage(
+                    "Your session expired. Please log in to generate simulations."
+                );
+            } else if (err.response?.status === 503) {
+                setGenerationStatus("error");
+                setGenerationMessage(
+                    `${selectedModelLabel} is unavailable across all API keys right now (503). Please choose another model below and try again.`
+                );
+            } else {
+                setGenerationStatus("error");
+                setGenerationMessage(
+                    err.response?.data?.message ||
+                        err.message ||
+                        "Something went wrong while generating the simulation. Please try again."
+                );
+            }
         } finally {
             setGenerating(false);
         }
@@ -318,31 +548,50 @@ export default function DiscoverPage() {
                             onSubmit={handleGenerateSimulation}
                             className="mt-8"
                         >
+                            <input
+                                ref={imageInputRef}
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                onChange={handleImageSelect}
+                                className="hidden"
+                            />
+
                             <div className="relative rounded-full p-[2px]">
                                 <div className="prompt-border">
                                     <div className="absolute inset-[2px] rounded-full bg-[#111113]" />
                                 </div>
 
-                                <div className="relative z-10 flex items-center gap-3 p-2 pl-4 sm:pl-5 rounded-full bg-[#111113] border border-zinc-800 focus-within:border-zinc-700 transition-colors">
-                                    <FiPlus
-                                        className="text-zinc-500 shrink-0"
-                                        size={21}
-                                    />
+                                <div className="relative z-10 flex items-center gap-3 p-2 pl-3 sm:pl-4 rounded-full bg-[#111113] border border-zinc-800 focus-within:border-zinc-700 transition-colors">
+                                    <button
+                                        type="button"
+                                        onClick={() => imageInputRef.current?.click()}
+                                        disabled={generating}
+                                        className="w-10 h-10 shrink-0 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
+                                        aria-label="Attach reference image"
+                                        title="Attach reference image"
+                                    >
+                                        <FiPlus size={21} />
+                                    </button>
 
                                     <input
                                         type="text"
                                         value={generationPrompt}
+                                        maxLength={300}
+                                        disabled={generating}
                                         onChange={(e) => {
                                             setGenerationPrompt(e.target.value);
-                                            setGenerationMessage("");
+                                            if (generationStatus !== "loading") {
+                                                setGenerationStatus("idle");
+                                                setGenerationMessage("");
+                                            }
                                         }}
                                         placeholder="Describe the simulation you want to create..."
-                                        className="w-full min-w-0 bg-transparent outline-none text-white placeholder:text-zinc-500 text-sm sm:text-base py-3"
+                                        className="w-full min-w-0 bg-transparent outline-none text-white placeholder:text-zinc-500 text-sm sm:text-base py-3 disabled:opacity-60"
                                     />
 
                                     <button
                                         type="submit"
-                                        disabled={!generationPrompt.trim() || generating}
+                                        disabled={(!generationPrompt.trim() && !selectedImage) || generating || authLoading}
                                         className="w-11 h-11 shrink-0 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-colors"
                                         aria-label="Generate simulation"
                                     >
@@ -355,9 +604,103 @@ export default function DiscoverPage() {
                                 </div>
                             </div>
 
+                            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                                {MODEL_OPTIONS.map((option) => {
+                                    const isActive = selectedModel === option.value;
+                                    return (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            disabled={generating}
+                                            onClick={() => {
+                                                setSelectedModel(option.value);
+                                                if (generationStatus === "error") {
+                                                    setGenerationStatus("idle");
+                                                    setGenerationMessage("");
+                                                }
+                                            }}
+                                            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                isActive
+                                                    ? "bg-indigo-600/20 border-indigo-500 text-indigo-300"
+                                                    : "bg-zinc-900/80 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                                            }`}
+                                        >
+                                            {option.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="mt-3 flex flex-col items-center gap-1.5">
+                                <div
+                                    className="inline-flex items-center p-1 rounded-full bg-zinc-900/90 border border-zinc-800 gap-1"
+                                    role="group"
+                                    aria-label="Simulation render mode"
+                                >
+                                    {RENDER_MODE_OPTIONS.map((option) => {
+                                        const isActive = renderMode === option.value;
+                                        return (
+                                            <button
+                                                key={option.value}
+                                                type="button"
+                                                disabled={generating}
+                                                title={option.hint}
+                                                onClick={() => handleSelectRenderMode(option.value)}
+                                                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                    isActive
+                                                        ? "bg-indigo-600 text-white shadow-sm"
+                                                        : "text-zinc-400 hover:text-zinc-200"
+                                                }`}
+                                            >
+                                                {option.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <span className="text-[11px] text-zinc-500">
+                                    {RENDER_MODE_OPTIONS.find((item) => item.value === renderMode)?.hint}
+                                </span>
+                            </div>
+
+                            {selectedImage && (
+                                <div className="mt-4 inline-flex items-center gap-3 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800">
+                                    <img
+                                        src={selectedImage.preview}
+                                        alt={selectedImage.name}
+                                        className="w-10 h-10 rounded-lg object-cover border border-zinc-700"
+                                    />
+                                    <span className="text-xs text-zinc-300 max-w-[200px] truncate">
+                                        {selectedImage.name}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={removeSelectedImage}
+                                        disabled={generating}
+                                        className="w-6 h-6 rounded-full bg-zinc-800 hover:bg-red-500/80 text-zinc-300 hover:text-white flex items-center justify-center transition-colors disabled:opacity-40"
+                                        aria-label="Remove attached image"
+                                    >
+                                        <FiX size={13} />
+                                    </button>
+                                </div>
+                            )}
+
                             {generationMessage && (
-                                <p className="text-xs text-zinc-400 mt-3">
-                                    {generationMessage}
+                                <p
+                                    className={`text-xs mt-3 ${
+                                        generationStatus === "error" || generationStatus === "auth"
+                                            ? "text-red-400"
+                                            : "text-zinc-400"
+                                    }`}
+                                >
+                                    {generationMessage}{" "}
+                                    {generationStatus === "auth" && (
+                                        <Link
+                                            href="/login"
+                                            className="underline text-indigo-400 hover:text-indigo-300"
+                                        >
+                                            Log in here
+                                        </Link>
+                                    )}
                                 </p>
                             )}
                         </form>

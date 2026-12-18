@@ -88,7 +88,42 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
 
   let hasVisibleVisual = false;
   let hasDrawnVisual = false;
+  let main2dIssue = null;
   const collapsedCanvases = [];
+
+  const stage2dCanvas = document.querySelector('#view-2d') || document.querySelector('.viewport-stage canvas');
+  if (!expectedGlobals.includes('THREE') && stage2dCanvas) {
+    const sr = stage2dCanvas.getBoundingClientRect();
+    if (!isVisibleInLayout(stage2dCanvas) || sr.width < 200 || sr.height < 200) {
+      main2dIssue = `2D simulation canvas is too small or hidden (${Math.round(sr.width)}x${Math.round(sr.height)}px; expected >= 200x200).`;
+    } else {
+      const sctx = stage2dCanvas.getContext('2d');
+      if (sctx && stage2dCanvas.width > 0 && stage2dCanvas.height > 0) {
+        try {
+          const sdata = sctx.getImageData(0, 0, stage2dCanvas.width, stage2dCanvas.height).data;
+          const sr0 = sdata[0], sg0 = sdata[1], sb0 = sdata[2], sa0 = sdata[3];
+          const stotal = Math.floor(sdata.length / 4);
+          const sstep = Math.max(1, Math.floor(stotal / 4000));
+          let sdrawn = false;
+          for (let p = 0; p < stotal; p += sstep) {
+            const idx = p * 4;
+            if (
+              Math.abs(sdata[idx] - sr0) > 4 ||
+              Math.abs(sdata[idx + 1] - sg0) > 4 ||
+              Math.abs(sdata[idx + 2] - sb0) > 4 ||
+              Math.abs(sdata[idx + 3] - sa0) > 4
+            ) {
+              sdrawn = true;
+              break;
+            }
+          }
+          if (!sdrawn) {
+            main2dIssue = '2D simulation canvas (#view-2d) is blank (uniform pixels). Ensure render2D() draws on load.';
+          }
+        } catch (e) {}
+      }
+    }
+  }
 
   for (const canvas of canvases) {
     const rect = canvas.getBoundingClientRect();
@@ -211,6 +246,7 @@ _DOM_CHECK_JS = r"""(expectedGlobals) => {
     collapsedCanvases,
     hasVisibleVisual,
     hasDrawnVisual,
+    main2dIssue,
   };
 }"""
 
@@ -237,9 +273,11 @@ _INTERACTION_CHECK_JS = r"""async () => {
   if (btn) btn.click();
 
   let toggleFailed2D = false;
-  const view2dBtn = Array.from(document.querySelectorAll('button')).find((b) =>
-    /\b2D\b/i.test(b.textContent || '')
-  );
+  const buttons = Array.from(document.querySelectorAll('button'));
+  const hasView3dBtn = buttons.some((b) => /\b3D\b/i.test(b.textContent || ''));
+  const view2dBtn = hasView3dBtn
+    ? buttons.find((b) => /\b2D\b/i.test(b.textContent || ''))
+    : null;
   if (view2dBtn) {
     view2dBtn.click();
     await sleep(220);
@@ -357,7 +395,7 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
     expected_globals = [
         LIBRARY_CATALOG[name].global_name
         for name in declared_libraries
-        if name in LIBRARY_CATALOG
+        if name in LIBRARY_CATALOG and LIBRARY_CATALOG[name].global_name
     ]
 
     page_errors: list[str] = []
@@ -442,6 +480,9 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
         errors.append("No visible simulation canvas or SVG (>= 40x40 px) found.")
     elif not dom["hasDrawnVisual"]:
         errors.append("Simulation canvas/chart appears blank (no drawn pixels or SVG shapes).")
+
+    if dom.get("main2dIssue"):
+        errors.append(dom["main2dIssue"])
 
     return ValidationResult(
         ok=len(errors) == 0,

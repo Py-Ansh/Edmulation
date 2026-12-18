@@ -137,7 +137,7 @@ class Phase1Tests(unittest.TestCase):
         result = run_stage1("simple pendulum", client=fake)
         self.assertEqual(result.attempts, 2)
         self.assertFalse(result.web_search_used)
-        self.assertEqual(result.brief.recommended_libraries, ["chartjs", "katex"])
+        self.assertEqual(result.brief.recommended_libraries, ["chartjs", "katex", "threejs"])
         self.assertEqual(fake.calls[0]["temperature"], 0.3)
         self.assertIn("equations", fake.calls[1]["messages"][-1]["content"])
 
