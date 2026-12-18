@@ -1,4 +1,4 @@
-"""Phase 4 tests: examples verification, retrieval, search provider, and visual playground."""
+"""Phase 4 tests: search provider, visual playground, client key rotation, SQLite error memory, images, edit, and render_mode."""
 
 import json
 import os
@@ -17,8 +17,7 @@ from LLM.research.search import (
     get_search_provider,
 )
 from LLM.research.stage1 import run_stage1
-from LLM.retrieval import load_examples, retrieve_closest_examples
-from LLM.schemas import KnowledgeBrief, Stage2Output
+from LLM.schemas import KnowledgeBrief
 from LLM.stage2 import run_stage2
 from LLM.tests.test_phase1 import FakeLLMClient, _valid_brief_dict
 from LLM.tests.test_phase2 import _valid_stage2_html
@@ -29,68 +28,6 @@ class Phase4Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.validator = PlaywrightValidator(wait_ms=500)
-
-    def test_all_three_examples_validate_schemas_and_pass_playwright(self) -> None:
-        examples = load_examples()
-        self.assertEqual(len(examples), 3)
-        filenames = {ex.filename for ex in examples}
-        self.assertEqual(
-            filenames,
-            {"simple_pendulum.json", "projectile_motion.json", "acid_base_titration.json"},
-        )
-
-        # Confirm all 3 user-updated examples validate cleanly and pass Playwright.
-        for ex in examples:
-            KnowledgeBrief.model_validate(ex.brief)
-            Stage2Output.model_validate(ex.output)
-            final_html, chosen = inject_security_and_libraries(
-                ex.output["html"], ex.output["libraries"]
-            )
-            res = self.validator.validate(final_html, chosen)
-            self.assertTrue(
-                res.ok,
-                f"Example {ex.filename} failed Playwright validation: {res.errors}",
-            )
-
-    def test_retrieval_returns_two_closest_and_supports_drop_in_files(self) -> None:
-        chem_hits = retrieve_closest_examples("acid base pH titration neutralization", k=2)
-        self.assertEqual(len(chem_hits), 2)
-        self.assertEqual(chem_hits[0].filename, "acid_base_titration.json")
-
-        proj_hits = retrieve_closest_examples("projectile launch parabola bounce", k=2)
-        self.assertEqual(len(proj_hits), 2)
-        self.assertEqual(proj_hits[0].filename, "projectile_motion.json")
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp = Path(tmpdir)
-            for src in Path(load_examples()[0].filename).parent.glob("*.json"):
-                pass
-            # Copy one existing example + drop in a brand new optics file.
-            pendulum = load_examples()[2]
-            (tmp / "pendulum.json").write_text(
-                json.dumps(
-                    {
-                        "topic": pendulum.topic,
-                        "keywords": list(pendulum.keywords),
-                        "brief": pendulum.brief,
-                        "output": pendulum.output,
-                    }
-                ),
-                encoding="utf-8",
-            )
-            (tmp / "snells_law.json").write_text(
-                json.dumps(
-                    {
-                        "topic": "Snell's Law Optics",
-                        "keywords": ["optics", "refraction", "snell", "light", "prism"],
-                        "brief": {"summary": "Light bending across refractive index boundary", "core_theory": "n1 sin(theta1) = n2 sin(theta2)"},
-                        "output": {"libraries": ["katex"]},
-                    }
-                ),
-                encoding="utf-8",
-            )
-            hits = retrieve_closest_examples("optics refraction snell", k=2, examples_dir=tmp)
-            self.assertEqual(hits[0].filename, "snells_law.json")
 
     def test_stage1_and_stage2_prompt_flow_without_external_examples(self) -> None:
         fake = FakeLLMClient([json.dumps(_valid_brief_dict()), _valid_stage2_html()])
@@ -147,7 +84,7 @@ class Phase4Tests(unittest.TestCase):
         self.assertIn('id="imageInput"', res.text)
         self.assertIn('id="editInput"', res.text)
 
-    def test_gemma_client_retries_transient_503_and_falls_back(self) -> None:
+    def test_gemma_client_retries_transient_503_on_same_model(self) -> None:
         from LLM.client import GemmaClient
 
         calls: list[str] = []
@@ -155,14 +92,13 @@ class Phase4Tests(unittest.TestCase):
         class FakeModels:
             def generate_content(self, *, model, contents, config):
                 calls.append(model)
-                if model == "gemma-4-31b-it":
+                if len(calls) == 1:
                     raise RuntimeError("503 UNAVAILABLE: This model is currently experiencing high demand.")
                 return type("Resp", (), {"text": '{"ok": true}'})()
 
         client = GemmaClient(
             api_key="test-key",
-            model="gemma-4-31b-it",
-            fallback_models=("gemma-4-26b-a4b-it",),
+            model="gemini-4-hydrogen",
             max_retries=2,
         )
         client._client = type("FakeGenAI", (), {"models": FakeModels()})()
@@ -171,7 +107,7 @@ class Phase4Tests(unittest.TestCase):
             out = client.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
 
         self.assertEqual(out, '{"ok": true}')
-        self.assertEqual(calls, ["gemma-4-31b-it", "gemma-4-31b-it", "gemma-4-26b-a4b-it"])
+        self.assertEqual(calls, ["gemini-4-hydrogen", "gemini-4-hydrogen"])
 
     def test_gemini_client_sets_high_thinking_config(self) -> None:
         from LLM.client import GemmaClient
@@ -186,7 +122,6 @@ class Phase4Tests(unittest.TestCase):
         gemini_client = GemmaClient(
             api_key="test-key",
             model="gemini-3.5-flash-lite",
-            fallback_models=(),
             thinking_level="HIGH",
         )
         gemini_client._client = type("FakeGenAI", (), {"models": FakeModels()})()
@@ -195,7 +130,6 @@ class Phase4Tests(unittest.TestCase):
         gemma_client = GemmaClient(
             api_key="test-key",
             model="gemma-4-31b-it",
-            fallback_models=(),
             thinking_level="HIGH",
         )
         gemma_client._client = type("FakeGenAI", (), {"models": FakeModels()})()
@@ -207,7 +141,7 @@ class Phase4Tests(unittest.TestCase):
         self.assertEqual(seen_configs[1][0], "gemma-4-31b-it")
         self.assertIsNone(seen_configs[1][1])
 
-    def test_config_loads_four_api_keys_and_good_models_first(self) -> None:
+    def test_config_loads_four_api_keys(self) -> None:
         from LLM.config import get_settings
 
         env = {
@@ -224,10 +158,9 @@ class Phase4Tests(unittest.TestCase):
             ("key-alpha", "key-beta", "key-gamma", "key-delta"),
         )
         self.assertEqual(settings.model_name, "frontend-selected")
-        self.assertEqual(settings.fallback_models, ())
 
-    def test_client_rotates_all_keys_on_good_model_before_falling_back_to_flash_lite(self) -> None:
-        from LLM.client import GemmaClient
+    def test_client_rotates_all_keys_on_selected_model_without_switching_models(self) -> None:
+        from LLM.client import GemmaClient, LLMServiceUnavailableError
 
         attempts: list[tuple[str, str]] = []
 
@@ -237,16 +170,15 @@ class Phase4Tests(unittest.TestCase):
 
             def generate_content(self, *, model, contents, config):
                 attempts.append((model, self.key_label))
-                if model == "gemini-4-hydrogen" and self.key_label == "k1":
+                if self.key_label == "k1":
                     raise RuntimeError("503 UNAVAILABLE: high demand")
-                if model == "gemini-4-hydrogen" and self.key_label == "k2":
+                if self.key_label == "k2":
                     return type("Resp", (), {"text": "hydrogen-k2-ok"})()
-                raise RuntimeError("unexpected model fallback")
+                raise RuntimeError("unexpected attempt")
 
         client = GemmaClient(
             api_keys=("k1", "k2", "k3", "k4"),
             model="gemini-4-hydrogen",
-            fallback_models=("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
             max_retries=1,
         )
         client._clients_by_key = {
@@ -261,41 +193,35 @@ class Phase4Tests(unittest.TestCase):
             [("gemini-4-hydrogen", "k1"), ("gemini-4-hydrogen", "k2")],
         )
 
-        # Also prove flash-lite runs ONLY after good models fail across all configured keys.
+        # If all 4 keys fail with 503, raise LLMServiceUnavailableError without switching models.
         full_trace: list[tuple[str, str]] = []
 
-        class EscalatingModels:
+        class AllBusyModels:
             def __init__(self, key_label: str) -> None:
                 self.key_label = key_label
 
             def generate_content(self, *, model, contents, config):
                 full_trace.append((model, self.key_label))
-                if model != "gemini-3.5-flash-lite":
-                    raise RuntimeError("429 RESOURCE_EXHAUSTED: busy")
-                return type("Resp", (), {"text": f"lite-{self.key_label}"})()
+                raise RuntimeError("503 UNAVAILABLE: high demand")
 
         client2 = GemmaClient(
-            api_keys=("k1", "k2"),
+            api_keys=("k1", "k2", "k3", "k4"),
             model="gemini-4-hydrogen",
-            fallback_models=("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
             max_retries=1,
         )
         client2._clients_by_key = {
-            k: type("MockGenAI", (), {"models": EscalatingModels(k)})()
-            for k in ("k1", "k2")
+            k: type("MockGenAI", (), {"models": AllBusyModels(k)})()
+            for k in ("k1", "k2", "k3", "k4")
         }
-        out2 = client2.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
-        self.assertEqual(out2, "lite-k1")
+        with self.assertRaises(LLMServiceUnavailableError):
+            client2.generate("sys", [{"role": "user", "content": "hi"}], temperature=0.3)
         self.assertEqual(
             full_trace,
             [
                 ("gemini-4-hydrogen", "k1"),
                 ("gemini-4-hydrogen", "k2"),
-                ("gemini-3.6-flash", "k1"),
-                ("gemini-3.6-flash", "k2"),
-                ("gemini-3.8-flash", "k1"),
-                ("gemini-3.8-flash", "k2"),
-                ("gemini-3.5-flash-lite", "k1"),
+                ("gemini-4-hydrogen", "k3"),
+                ("gemini-4-hydrogen", "k4"),
             ],
         )
 
@@ -402,7 +328,7 @@ class Phase4Tests(unittest.TestCase):
                 seen_parts.append(list(contents[0].parts))
                 return type("Resp", (), {"text": "analyzed"})()
 
-        gemma = GemmaClient(api_key="test-key", model="gemini-4-hydrogen", fallback_models=())
+        gemma = GemmaClient(api_key="test-key", model="gemini-4-hydrogen")
         gemma._client = type("FakeGenAI", (), {"models": MultimodalFakeModels()})()
         out = gemma.generate(
             "sys",
@@ -416,7 +342,10 @@ class Phase4Tests(unittest.TestCase):
     def test_edit_simulation_text_only_endpoint_updates_and_validates_html(self) -> None:
         from LLM.main import get_html_validator, get_llm_client
 
-        initial_html, _ = inject_security_and_libraries(_valid_stage2_html(), ["chartjs", "katex"])
+        initial_html, _ = inject_security_and_libraries(
+            _valid_stage2_html().replace("</head>", '<script id="sim-helpers">function rk4(){}</script></head>'),
+            ["chartjs", "katex"],
+        )
         edited_raw = (
             "<!DOCTYPE html><html><head><title>Edited Pendulum</title></head>"
             "<body><h1>Edited Gold Pendulum</h1><canvas id='sim'></canvas>"
@@ -449,7 +378,7 @@ class Phase4Tests(unittest.TestCase):
             self.assertNotIn("images", fake.calls[0]["messages"][0])
             sent_prompt = fake.calls[0]["messages"][0]["content"]
             self.assertIn("Make the pendulum bob gold", sent_prompt)
-            # Server-injected sim-helpers boilerplate was stripped before sending current_html to LLM.
+            # Legacy <script id="sim-helpers"> tags (if present in older HTML) are stripped before editing.
             self.assertNotIn("function rk4(", sent_prompt)
             self.assertEqual(body["attempt_logs"][0]["stage"], "stage2_edit_validate")
             self.assertTrue(body["attempt_logs"][0]["ok"])

@@ -46,7 +46,7 @@ def _resolve_request_client(client: TextGenerator, requested_model: str | None) 
                 status_code=422,
                 detail="No model specified. Please select a model in the frontend.",
             )
-        return GemmaClient(model=requested_model, fallback_models=())
+        return GemmaClient(model=requested_model)
     return client
 
 

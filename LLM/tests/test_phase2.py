@@ -55,7 +55,7 @@ class Phase2Tests(unittest.TestCase):
             self.assertIn(spec.name, text)
             self.assertIn(spec.global_name, text)
 
-    def test_strip_external_tags_and_inject_csp_and_helpers(self) -> None:
+    def test_strip_external_tags_and_inject_csp(self) -> None:
         rogue_html = (
             "<!DOCTYPE html><html><head>"
             '<meta http-equiv="Content-Security-Policy" content="default-src *">'
@@ -78,8 +78,7 @@ class Phase2Tests(unittest.TestCase):
         self.assertIn("chart.js@4.6.3", final_html)
         self.assertIn("katex@0.19.1/dist/katex.min.css", final_html)
         self.assertIn("mhchem.min.js", final_html)
-        self.assertIn('id="sim-helpers"', final_html)
-        self.assertIn("function rk4(", final_html)
+        self.assertNotIn('id="sim-helpers"', final_html)
 
     def test_csp_with_no_libraries_allows_no_external_hosts(self) -> None:
         final_html, chosen = inject_security_and_libraries("<canvas id='c'></canvas>", [])

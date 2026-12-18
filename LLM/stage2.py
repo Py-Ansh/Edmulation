@@ -327,7 +327,6 @@ class Stage2Result:
 
 def build_stage2_messages(
     brief: KnowledgeBrief,
-    examples: list[dict] | None = None,  # unused: Stage 1 detailed_prompt is self-contained
     pitfalls_text: str | None = None,
     render_mode: RenderMode | None = None,
 ) -> list[dict[str, Any]]:
@@ -575,7 +574,6 @@ def _build_and_validate_html(
 def run_stage2(
     brief: KnowledgeBrief,
     client: TextGenerator,
-    examples: list[dict] | None = None,
     validator: HTMLValidator | None = None,
     max_attempts: int = 3,
     db_path: Path | str | None = None,
@@ -588,7 +586,6 @@ def run_stage2(
     pitfalls_text = format_error_pitfalls_prompt(db_path=db_path)
     base_messages = build_stage2_messages(
         brief=brief,
-        examples=examples,
         pitfalls_text=pitfalls_text,
         render_mode=mode,
     )
