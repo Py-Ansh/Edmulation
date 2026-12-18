@@ -96,12 +96,9 @@ def resolve_selectable_model(raw_model: str | None) -> str | None:
 class Settings:
     """Runtime configuration for the simulation pipeline."""
 
-    gemini_api_key: str
     gemini_api_keys: tuple[str, ...]
     model_name: str
-    fallback_models: tuple[str, ...]
     max_api_retries: int
-    max_context_examples: int
     request_timeout_seconds: int
     research_temperature: float
     build_temperature: float
@@ -112,15 +109,11 @@ class Settings:
 def get_settings() -> Settings:
     """Build settings from environment variables (model is chosen per request by the frontend)."""
     api_keys = _collect_api_keys()
-    api_key = api_keys[0] if api_keys else ""
     thinking_level = (os.getenv("LLM_THINKING_LEVEL", "HIGH") or "HIGH").strip().upper()
     return Settings(
-        gemini_api_key=api_key,
         gemini_api_keys=api_keys,
         model_name="frontend-selected",
-        fallback_models=(),
         max_api_retries=int(os.getenv("LLM_API_RETRIES", "2")),
-        max_context_examples=int(os.getenv("MAX_CONTEXT_EXAMPLES", "3")),
         request_timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "180")),
         research_temperature=0.3,
         build_temperature=0.3,

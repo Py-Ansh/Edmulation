@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from html import escape
-from pathlib import Path
 import re
 from urllib.parse import urlparse
 
@@ -269,14 +268,6 @@ _EXISTING_CSP_RE = re.compile(
     flags=re.IGNORECASE,
 )
 
-STATIC_DIR = Path(__file__).resolve().parent / "static"
-
-
-def load_sim_helpers_js() -> str:
-    """Read the inline helper library from LLM/static/sim-helpers.js."""
-    return (STATIC_DIR / "sim-helpers.js").read_text(encoding="utf-8")
-
-
 def filter_known_libraries(names: list[str]) -> list[str]:
     """Deduplicate and keep only library names registered in LIBRARY_CATALOG."""
     seen: set[str] = set()
@@ -409,7 +400,7 @@ def strip_external_tags(html: str) -> str:
 
 
 def strip_injected_shell(html: str) -> str:
-    """Remove server-injected CSP, CDN tags, importmap bridge, and sim-helpers before edit prompts."""
+    """Remove server-injected CSP, CDN tags, importmap bridge, and legacy sim-helpers before edit prompts."""
     cleaned = strip_external_tags(html)
     cleaned = _SIM_HELPERS_SCRIPT_RE.sub("", cleaned)
     cleaned = _IMPORTMAP_SCRIPT_RE.sub("", cleaned)
@@ -434,19 +425,16 @@ def _ensure_html_shell(html: str) -> str:
 
 
 def inject_security_and_libraries(raw_html: str, declared_libraries: list[str]) -> tuple[str, list[str]]:
-    """Strip unapproved tags and inject CSP, pinned library tags, and inline sim-helpers.js."""
+    """Strip unapproved tags and inject CSP and pinned library tags."""
     chosen = filter_known_libraries(declared_libraries)
     cleaned = _ensure_html_shell(strip_external_tags(raw_html))
 
     csp_tag = build_csp_meta(chosen)
     lib_tags = build_library_tags(chosen)
-    helpers_js = load_sim_helpers_js().replace("</script>", "<\\/script>")
-    helpers_tag = f"<script id=\"sim-helpers\">\n{helpers_js}\n</script>"
 
     head_block_parts = [csp_tag]
     if lib_tags:
         head_block_parts.append(lib_tags)
-    head_block_parts.append(helpers_tag)
     injection = "\n  " + "\n  ".join(head_block_parts) + "\n"
 
     # Inject right after <head...> so CSP and library globals load before any inline simulation code.

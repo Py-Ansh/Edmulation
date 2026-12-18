@@ -32,13 +32,19 @@ def _good_html() -> str:
           delimiters: [{left: '$$', right: '$$', display: true}]
         });
       }
-      const c = setupCanvas('sim', { width: 300, height: 200 });
-      c.clear('#ffffff');
-      c.ctx.fillStyle = '#2563eb';
-      c.ctx.fillRect(40, 40, 80, 80);
-      const plot = createLinePlot('chart', { xLabel: 't', yLabel: 'y' });
-      plot.push(0, [1]);
-      plot.push(1, [2]);
+      const sim = document.getElementById('sim');
+      const ctx = sim.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, sim.width, sim.height);
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(40, 40, 80, 80);
+      if (window.Chart) {
+        new Chart(document.getElementById('chart'), {
+          type: 'scatter',
+          data: { datasets: [{ label: 'y', data: [{x: 0, y: 1}, {x: 1, y: 2}], showLine: true }] },
+          options: { animation: false, responsive: false, scales: { x: { type: 'linear' } } }
+        });
+      }
     });
   </script>
 </body>
@@ -124,8 +130,8 @@ class Phase3Tests(unittest.TestCase):
         net_body = """<!DOCTYPE html><html><head></head><body>
           <canvas id="sim" width="300" height="200"></canvas>
           <script>
-            const c = setupCanvas('sim', { width: 300, height: 200 });
-            c.ctx.fillStyle = '#111'; c.ctx.fillRect(10, 10, 50, 50);
+            const ctx = document.getElementById('sim').getContext('2d');
+            ctx.fillStyle = '#111'; ctx.fillRect(10, 10, 50, 50);
             fetch('https://example.com/data.json').catch(() => {});
           </script>
         </body></html>"""
@@ -140,8 +146,8 @@ class Phase3Tests(unittest.TestCase):
           <input id="sl" type="range" min="0" max="10" value="5" />
           <div id="out">5.00 m</div>
           <script>
-            const c = setupCanvas('sim', { width: 300, height: 200 });
-            c.ctx.fillStyle = '#38bdf8'; c.ctx.fillRect(20, 20, 60, 60);
+            const ctx = document.getElementById('sim').getContext('2d');
+            ctx.fillStyle = '#38bdf8'; ctx.fillRect(20, 20, 60, 60);
             document.getElementById('sl').addEventListener('input', () => {
               document.getElementById('out').textContent = 'NaN m';
             });
@@ -151,6 +157,28 @@ class Phase3Tests(unittest.TestCase):
         res = self.validator.validate(html, [])
         self.assertFalse(res.ok)
         self.assertTrue(any("NaN" in err for err in res.errors))
+
+    def test_playwright_timeout_returns_validation_error_without_crashing(self) -> None:
+        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+        class FakePage:
+            def set_default_timeout(self, ms): pass
+            def on(self, ev, fn): pass
+            def set_content(self, html, wait_until="load", timeout=40000):
+                self.seen_timeout = timeout
+                raise PlaywrightTimeoutError("Timeout 40000ms exceeded.")
+
+        fake_page = FakePage()
+        fake_browser = type("FakeBrowser", (), {"new_page": lambda self, **kw: fake_page, "close": lambda self: None})()
+        fake_pw = type("FakePW", (), {"chromium": type("C", (), {"launch": lambda self, **kw: fake_browser})()})()
+        fake_cm = type("CM", (), {"__enter__": lambda self: fake_pw, "__exit__": lambda self, *a: False})()
+
+        html, _ = inject_security_and_libraries("<!DOCTYPE html><html><body><canvas id='s' width='300' height='200'></canvas></body></html>", [])
+        with patch("playwright.sync_api.sync_playwright", return_value=fake_cm):
+            res = self.validator.validate(html, [])
+        self.assertFalse(res.ok)
+        self.assertEqual(fake_page.seen_timeout, 40000)
+        self.assertIn("timed out after 40s", res.errors[0])
 
     def test_repair_loop_recovers_on_second_attempt_reusing_brief(self) -> None:
         brief = KnowledgeBrief.model_validate(_valid_brief_dict())

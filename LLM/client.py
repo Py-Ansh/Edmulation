@@ -63,11 +63,6 @@ def _is_transient_error(exc: Exception) -> bool:
     return any(marker in msg for marker in markers)
 
 
-def _is_quota_429(exc: Exception) -> bool:
-    msg = str(exc).lower()
-    return "429" in msg or "resource_exhausted" in msg
-
-
 def _is_auth_error(exc: Exception) -> bool:
     msg = str(exc).lower()
     markers = ("401", "403", "api_key_invalid", "api key not valid", "permission_denied")
@@ -75,14 +70,13 @@ def _is_auth_error(exc: Exception) -> bool:
 
 
 class GemmaClient:
-    """Calls Gemini/Gemma models via `google-genai` with multi-key rotation, HIGH thinking, and fallback."""
+    """Calls Gemini/Gemma models via `google-genai` with multi-key rotation and HIGH thinking."""
 
     def __init__(
         self,
         api_key: str | None = None,
         api_keys: tuple[str, ...] | list[str] | None = None,
         model: str | None = None,
-        fallback_models: tuple[str, ...] | None = None,
         max_retries: int | None = None,
         timeout_seconds: int | None = None,
         thinking_level: str | None = None,
@@ -97,7 +91,6 @@ class GemmaClient:
         self.api_keys: tuple[str, ...] = resolved_keys
         self.api_key: str = resolved_keys[0] if resolved_keys else ""
         self.model = (model or "").strip()
-        self.fallback_models = tuple(fallback_models) if fallback_models is not None else ()
         self.max_retries = max_retries if max_retries is not None else settings.max_api_retries
         self.timeout_seconds = (
             timeout_seconds if timeout_seconds is not None else settings.request_timeout_seconds
@@ -133,15 +126,6 @@ class GemmaClient:
             if self._client is None and key == self.api_key and api_version is None:
                 self._client = cached
         return cached
-
-    def _candidate_models(self) -> list[str]:
-        seen: set[str] = set()
-        models: list[str] = []
-        for m in (self.model, *self.fallback_models):
-            if m and m not in seen:
-                seen.add(m)
-                models.append(m)
-        return models
 
     def _build_config(
         self,
@@ -204,147 +188,125 @@ class GemmaClient:
 
         key_ring = list(self.api_keys) if self.api_keys else [self.api_key]
         dead_keys: set[str] = set()
-        candidates = self._candidate_models()
+        model_name = self.model
         last_exc: Exception | None = None
         rounds = max(1, self.max_retries)
+        allow_thinking = True
 
-        for model_idx, model_name in enumerate(candidates):
-            has_next_model = model_idx < len(candidates) - 1
-            allow_thinking = True
+        for round_idx in range(1, rounds + 1):
+            usable_keys = [k for k in key_ring if k not in dead_keys]
+            if not usable_keys:
+                break
+            total_keys = len(usable_keys)
 
-            for round_idx in range(1, rounds + 1):
-                usable_keys = [k for k in key_ring if k not in dead_keys]
-                if not usable_keys:
-                    break
-                total_keys = len(usable_keys)
-
-                for key_pos, api_key in enumerate(usable_keys, start=1):
-                    api_version = "v1beta" if model_name.endswith("-preview") else None
-                    client = self._get_client(api_key=api_key, api_version=api_version)
-                    config = self._build_config(model_name, system, temperature, use_thinking=allow_thinking)
-                    active_thinking = (
-                        self.thinking_level
-                        if (allow_thinking and getattr(config, "thinking_config", None) is not None)
-                        else "default"
+            for key_pos, api_key in enumerate(usable_keys, start=1):
+                api_version = "v1beta" if model_name.endswith("-preview") else None
+                client = self._get_client(api_key=api_key, api_version=api_version)
+                config = self._build_config(model_name, system, temperature, use_thinking=allow_thinking)
+                active_thinking = (
+                    self.thinking_level
+                    if (allow_thinking and getattr(config, "thinking_config", None) is not None)
+                    else "default"
+                )
+                t0 = time.time()
+                logger.info(
+                    "[LLM] Calling %s [key %d/%d] (round=%d/%d, ~%d input tokens, temp=%.1f, thinking=%s)",
+                    model_name,
+                    key_pos,
+                    total_keys,
+                    round_idx,
+                    rounds,
+                    approx_tokens,
+                    temperature,
+                    active_thinking,
+                )
+                try:
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                        config=config,
                     )
-                    t0 = time.time()
-                    logger.info(
-                        "[LLM] Calling %s [key %d/%d] (round=%d/%d, ~%d input tokens, temp=%.1f, thinking=%s)",
-                        model_name,
-                        key_pos,
-                        total_keys,
-                        round_idx,
-                        rounds,
-                        approx_tokens,
-                        temperature,
-                        active_thinking,
-                    )
-                    try:
-                        response = client.models.generate_content(
-                            model=model_name,
-                            contents=contents,
-                            config=config,
-                        )
-                        text = getattr(response, "text", None) or ""
-                        if text.strip():
-                            logger.info(
-                                "[LLM] %s [key %d/%d] succeeded in %.1fs (%d chars)",
-                                model_name,
-                                key_pos,
-                                total_keys,
-                                time.time() - t0,
-                                len(text),
-                            )
-                            return text.strip()
-                        last_exc = LLMClientError(f"{model_name} returned an empty response.")
-                    except Exception as exc:
-                        last_exc = exc
-                        msg_lower = str(exc).lower()
-                        if (
-                            allow_thinking
-                            and "thinking" in msg_lower
-                            and ("400" in msg_lower or "invalid" in msg_lower)
-                        ):
-                            logger.warning(
-                                "[LLM] %s rejected thinking_config; retrying with default thinking.",
-                                model_name,
-                            )
-                            allow_thinking = False
-                            config = self._build_config(model_name, system, temperature, use_thinking=False)
-                            try:
-                                response = client.models.generate_content(
-                                    model=model_name,
-                                    contents=contents,
-                                    config=config,
-                                )
-                                text = getattr(response, "text", None) or ""
-                                if text.strip():
-                                    return text.strip()
-                            except Exception as fallback_exc:
-                                last_exc = fallback_exc
-
-                        if _is_auth_error(last_exc) and len(usable_keys) > 1:
-                            logger.warning(
-                                "[LLM] API key %d/%d failed auth on %s; skipping key.",
-                                key_pos,
-                                total_keys,
-                                model_name,
-                            )
-                            dead_keys.add(api_key)
-                            continue
-
-                        if not _is_transient_error(last_exc):
-                            raise LLMClientError(f"Google GenAI request failed ({model_name}): {last_exc}") from last_exc
-
-                    if key_pos < total_keys:
-                        logger.warning(
-                            "[LLM] %s transient/unavailable error on key %d/%d; switching to next API key immediately.",
+                    text = getattr(response, "text", None) or ""
+                    if text.strip():
+                        logger.info(
+                            "[LLM] %s [key %d/%d] succeeded in %.1fs (%d chars)",
                             model_name,
                             key_pos,
                             total_keys,
+                            time.time() - t0,
+                            len(text),
                         )
+                        return text.strip()
+                    last_exc = LLMClientError(f"{model_name} returned an empty response.")
+                except Exception as exc:
+                    last_exc = exc
+                    msg_lower = str(exc).lower()
+                    if (
+                        allow_thinking
+                        and "thinking" in msg_lower
+                        and ("400" in msg_lower or "invalid" in msg_lower)
+                    ):
+                        logger.warning(
+                            "[LLM] %s rejected thinking_config; retrying with default thinking.",
+                            model_name,
+                        )
+                        allow_thinking = False
+                        config = self._build_config(model_name, system, temperature, use_thinking=False)
+                        try:
+                            response = client.models.generate_content(
+                                model=model_name,
+                                contents=contents,
+                                config=config,
+                            )
+                            text = getattr(response, "text", None) or ""
+                            if text.strip():
+                                return text.strip()
+                        except Exception as fallback_exc:
+                            last_exc = fallback_exc
 
-                if round_idx < rounds:
-                    retry_match = re.search(r"retry in (\d+(?:\.\d+)?)s", str(last_exc), re.IGNORECASE)
-                    retry_hint = float(retry_match.group(1)) if retry_match else None
-                    # With multiple keys exhausted or long 429 cooldown, move quickly to the next model.
-                    if _is_quota_429(last_exc) and has_next_model and (retry_hint is None or retry_hint > 12.0):
-                        logger.warning("[LLM] %s hit 429 quota across keys; falling back to next model.", model_name)
-                        break
-                    if retry_hint is not None:
-                        delay = min(15.0, retry_hint + 1.0)
-                    elif total_keys > 1:
-                        delay = 1.0
-                    else:
-                        delay = min(8.0, 2.0 ** round_idx) + random.uniform(0.1, 0.5)
+                    if _is_auth_error(last_exc) and len(usable_keys) > 1:
+                        logger.warning(
+                            "[LLM] API key %d/%d failed auth on %s; skipping key.",
+                            key_pos,
+                            total_keys,
+                            model_name,
+                        )
+                        dead_keys.add(api_key)
+                        continue
+
+                    if not _is_transient_error(last_exc):
+                        raise LLMClientError(f"Google GenAI request failed ({model_name}): {last_exc}") from last_exc
+
+                if key_pos < total_keys:
                     logger.warning(
-                        "[LLM] %s transient error; retrying in %.1fs (%s)",
+                        "[LLM] %s transient/unavailable error on key %d/%d; switching to next API key immediately.",
                         model_name,
-                        delay,
-                        last_exc,
+                        key_pos,
+                        total_keys,
                     )
-                    time.sleep(delay)
+
+            if round_idx < rounds:
+                retry_match = re.search(r"retry in (\d+(?:\.\d+)?)s", str(last_exc), re.IGNORECASE)
+                retry_hint = float(retry_match.group(1)) if retry_match else None
+                if retry_hint is not None:
+                    delay = min(15.0, retry_hint + 1.0)
+                elif total_keys > 1:
+                    delay = 1.0
+                else:
+                    delay = min(8.0, 2.0 ** round_idx) + random.uniform(0.1, 0.5)
+                logger.warning(
+                    "[LLM] %s transient error; retrying in %.1fs (%s)",
+                    model_name,
+                    delay,
+                    last_exc,
+                )
+                time.sleep(delay)
 
         if last_exc is not None and _is_transient_error(last_exc):
             raise LLMServiceUnavailableError(
-                f"Service unavailable: {candidates[-1]} returned 503/transient failure across all configured API keys ({last_exc})"
+                f"Service unavailable: {model_name} returned 503/transient failure across all configured API keys ({last_exc})"
             ) from last_exc
 
         raise LLMClientError(
-            f"Google GenAI request failed after retries across {candidates}: {last_exc}"
+            f"Google GenAI request failed after retries on {model_name}: {last_exc}"
         ) from last_exc
-
-
-_default_client: GemmaClient | None = None
-
-
-def generate(
-    system: str,
-    messages: list[dict[str, str]],
-    temperature: float = 0.3,
-) -> str:
-    """Module-level single-interface helper for calling the default Gemma client."""
-    global _default_client
-    if _default_client is None:
-        _default_client = GemmaClient()
-    return _default_client.generate(system=system, messages=messages, temperature=temperature)

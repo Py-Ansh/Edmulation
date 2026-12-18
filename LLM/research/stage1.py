@@ -269,9 +269,6 @@ REQUIRED STRUCTURE FOR `===DETAILED_PROMPT===` ({prompt_headings_note}):
 Never write `<script src>` or HTML implementation code in Stage 1—produce ONLY the `===BRIEF_JSON===` and `===DETAILED_PROMPT===` blocks."""
 
 
-STAGE1_SYSTEM_PROMPT = build_stage1_system_prompt("both")
-
-
 class Stage1ValidationError(RuntimeError):
     """Raised when Stage 1 fails to produce a valid KnowledgeBrief + detailed_prompt after retry."""
 
@@ -402,7 +399,6 @@ def run_stage1(
     topic: str,
     client: TextGenerator,
     search_provider: SearchProvider | None = None,
-    examples: list[dict] | None = None,  # kept optional for signature compatibility
     image: dict[str, str] | None = None,
     render_mode: RenderMode = "both",
 ) -> Stage1Result:

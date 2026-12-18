@@ -390,7 +390,7 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
     if static_errors:
         return ValidationResult(ok=False, errors=static_errors)
 
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
     expected_globals = [
         LIBRARY_CATALOG[name].global_name
@@ -401,11 +401,13 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
     page_errors: list[str] = []
     console_errors: list[str] = []
     request_failures: list[str] = []
+    timeout_error: str | None = None
 
     with sync_playwright() as p:
         browser = _launch_browser(p)
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 800})
+            page.set_default_timeout(40000)
             page.on("pageerror", lambda err: page_errors.append(_format_page_error(err)))
             page.on(
                 "console",
@@ -418,17 +420,38 @@ def _run_playwright_checks(html: str, declared_libraries: list[str], wait_ms: in
                 else None,
             )
 
-            page.set_content(html, wait_until="load", timeout=20000)
-            page.wait_for_timeout(wait_ms)
+            try:
+                page.set_content(html, wait_until="load", timeout=40000)
+                page.wait_for_timeout(wait_ms)
 
-            dom = page.evaluate(_DOM_CHECK_JS, expected_globals)
-            interaction = page.evaluate(_INTERACTION_CHECK_JS)
-            page.set_viewport_size({"width": 1024, "height": 768})
-            page.wait_for_timeout(120)
-            page.set_viewport_size({"width": 1280, "height": 800})
-            page.wait_for_timeout(120)
+                dom = page.evaluate(_DOM_CHECK_JS, expected_globals)
+                interaction = page.evaluate(_INTERACTION_CHECK_JS)
+                page.set_viewport_size({"width": 1024, "height": 768})
+                page.wait_for_timeout(120)
+                page.set_viewport_size({"width": 1280, "height": 800})
+                page.wait_for_timeout(120)
+            except PlaywrightTimeoutError as exc:
+                timeout_error = (
+                    f"Playwright page load/execution timed out after 40s ({exc}). "
+                    "Avoid blocking loops or heavy startup work during page load."
+                )
         finally:
             browser.close()
+
+    if timeout_error is not None:
+        timed_out_errors = [timeout_error]
+        for err in dict.fromkeys(page_errors):
+            timed_out_errors.append(f"Uncaught pageerror: {err}")
+        for err in dict.fromkeys(console_errors):
+            timed_out_errors.append(f"console.error: {err}")
+        for url in dict.fromkeys(request_failures):
+            timed_out_errors.append(f"Network/CSP requestfailed: {url}")
+        return ValidationResult(
+            ok=False,
+            errors=timed_out_errors,
+            page_errors=page_errors,
+            console_errors=console_errors,
+        )
 
     errors: list[str] = []
     for err in dict.fromkeys(page_errors):
