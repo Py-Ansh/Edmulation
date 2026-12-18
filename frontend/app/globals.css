@@ -1,6 +1,16 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 
+.katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 8px 0;
+}
+
+.katex {
+    color: #e4e4e7;
+}
+
 :root {
   --background: #050507;
   --foreground: #f3f1ed;
@@ -515,3 +525,4 @@ header.fixed nav {
     animation: prompt-border-rotate 4s linear infinite;
     will-change: transform;
 }
+

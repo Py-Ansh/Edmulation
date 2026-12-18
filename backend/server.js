@@ -19,6 +19,8 @@ const server = http.createServer(app);
 server.requestTimeout = 15 * 60 * 1000;
 server.headersTimeout = 65 * 1000;
 
+const path = require("path");
+
 const PORT = process.env.PORT || 5000;
 
 app.use(
@@ -33,6 +35,8 @@ app.use(cookieParser());
 
 app.use("/api/auth", authRoutes);
 app.use("/api/simulations", simulationRoutes);
+
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.get("/api/dashboard", isAuthenticated, (req, res) => {
   res.json({

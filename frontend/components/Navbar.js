@@ -11,6 +11,7 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const links = [
+    { name: "AI Tutor", href: "/aitutor" },
     { name: "Discover", href: "/explore" },
     { name: "Simulations", href: "/simulations" },
     { name: "Subjects", href: "/subjects" },
