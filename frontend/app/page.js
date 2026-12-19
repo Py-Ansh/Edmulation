@@ -1,6 +1,5 @@
 import Link from "next/link";
 import Crystal from "@/components/Crystal";
-import ExploreSection from "@/components/ExploreSection";
 
 export default function Home() {
   return (
