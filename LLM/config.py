@@ -61,6 +61,9 @@ def _collect_api_keys() -> tuple[str, ...]:
 
 
 SELECTABLE_MODELS: tuple[str, ...] = (
+    "gemini-4-carbon",
+    "gemini-4-neon",
+    "gemini-helium",
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
     "gemini-3.6-flash",
@@ -69,6 +72,10 @@ SELECTABLE_MODELS: tuple[str, ...] = (
 )
 
 MODEL_ALIASES: dict[str, str] = {
+    "gemini-4-carbon": "gemini-4-carbon",
+    "gemini-4-neon": "gemini-4-neon",
+    "gemini-helium": "gemini-helium",
+    "gemini-4-helium": "gemini-helium",
     "gemini-4-hydrogen": "gemini-4-hydrogen",
     "gemini-3.8-flash": "gemini-3.8-flash",
     "gemini-3.6-flash": "gemini-3.6-flash",

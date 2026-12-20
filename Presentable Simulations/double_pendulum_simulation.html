@@ -1,0 +1,2705 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <!-- Tailwind CSS v4 + Inter & JetBrains Mono -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/400.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/600.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.1/500.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" crossorigin="anonymous"></script>
+
+  <!-- Chart.js 4.6.3 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+
+  <!-- KaTeX 0.19.1 + mhchem -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/mhchem.min.js" crossorigin="anonymous"></script>
+
+  <!-- Three.js r187 + OrbitControls + RoomEnvironment -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE_NS from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    window.THREE = Object.assign({}, THREE_NS, { OrbitControls, RoomEnvironment });
+  </script>
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: 'Inter', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+  </style>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Double Pendulum Studio — Chaotic Mechanics & Divergence</title>
+
+  <style>
+    * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+    input[type="range"].sim-slider {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      border-radius: 9999px; outline: none; cursor: pointer;
+      background: linear-gradient(to right, #38bdf8 var(--pct, 50%), rgba(255, 255, 255, 0.12) var(--pct, 50%));
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+      border-radius: 9999px; background: #38bdf8; border: 2px solid #09090b;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0, 0, 0, 0.6);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+    }
+    input[type="range"].sim-slider::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 9999px; background: #38bdf8;
+      border: 2px solid #09090b; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+      transition: transform 0.12s ease;
+    }
+    .viewport-stage {
+      position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%;
+      height: clamp(360px, 60vh, 560px); min-height: 280px; overflow: hidden;
+    }
+    @media (max-width: 768px) { .viewport-stage { height: clamp(260px, 46vh, 380px); } }
+    .chart-wrap { position: relative; height: 256px; width: 100%; }
+  </style>
+</head>
+<body class="bg-[#050507] text-zinc-100 font-sans antialiased overflow-x-hidden selection:bg-sky-500/30">
+
+  <!-- Sticky Instrument Header -->
+  <header class="sticky top-0 z-40 min-h-16 border-b border-white/[0.07] bg-[#050507]/90 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-4 px-5 py-3 lg:px-8">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 border border-amber-400/25 text-amber-400">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="6" y1="3" x2="18" y2="3"></line>
+            <line x1="12" y1="3" x2="8" y2="12"></line>
+            <circle cx="8" cy="12" r="2.2"></circle>
+            <line x1="9.5" y1="13.8" x2="16" y2="19.5"></line>
+            <circle cx="16.5" cy="20" r="2.2" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-3">
+            <h1 class="truncate text-base font-semibold tracking-tight text-zinc-50">
+              Double Pendulum Studio
+            </h1>
+            <span id="status-pill" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
+              <span id="status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              <span id="status-text">Running</span>
+            </span>
+          </div>
+          <p class="hidden truncate text-xs text-zinc-400 mt-0.5 sm:block">
+            Chaotic Lagrangian Mechanics · Dual-Pendulum Butterfly Divergence
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- 3D | 2D Segmented Toggle -->
+        <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" role="group" aria-label="Viewport Mode">
+          <button id="btn-mode-3d" type="button" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30">
+            3D Studio
+          </button>
+          <button id="btn-mode-2d" type="button" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent">
+            2D Schematic
+          </button>
+        </div>
+
+        <div class="hidden h-5 w-px bg-white/[0.08] sm:block"></div>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-export-png" type="button" title="Download PNG Snapshot" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <path d="m21 15-5-5L5 21"></path>
+            </svg>
+            <span>PNG</span>
+          </button>
+
+          <button id="btn-export-csv" type="button" title="Download Time-Series CSV" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>CSV</span>
+          </button>
+
+          <button id="btn-fullscreen" type="button" title="Toggle Fullscreen" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span class="hidden sm:inline">Fullscreen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Spacious Workspace Grid -->
+  <main class="mx-auto grid max-w-[1720px] grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-8 lg:px-8 lg:py-8">
+
+    <!-- Left Sticky Controls Sidebar -->
+    <aside class="flex flex-col gap-5 lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto lg:pr-1.5">
+
+      <!-- Presets Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-3.5 flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Experiments</h2>
+          <span id="active-preset-badge" class="truncate max-w-[155px] rounded-full bg-sky-500/15 border border-sky-400/20 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">Chaotic High Drop</span>
+        </div>
+        <div id="preset-grid" class="grid grid-cols-2 gap-2"></div>
+      </section>
+
+      <!-- Parameters Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Parameters</h2>
+          <span class="text-[11px] text-zinc-500">SI Units</span>
+        </div>
+        <div id="slider-container" class="flex flex-col gap-5"></div>
+      </section>
+
+      <!-- Physics Model & Vector Display Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <h2 class="mb-3.5 text-xs font-semibold uppercase tracking-widest text-zinc-400">Physics &amp; Display</h2>
+        <div id="toggle-container" class="flex flex-col gap-5"></div>
+
+        <div class="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/[0.07] pt-4">
+          <button id="btn-save-settings" type="button" class="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/20">
+            Save Setup
+          </button>
+          <button id="btn-restore-defaults" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/70 px-3 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700/80 hover:text-white">
+            Reset All
+          </button>
+        </div>
+        <p id="settings-feedback" class="mt-2 min-h-[16px] text-center font-mono text-[11px] text-emerald-400"></p>
+      </section>
+    </aside>
+
+    <!-- Right Main Instrumentation Column -->
+    <div class="flex min-w-0 flex-col gap-6">
+
+      <!-- 1. Viewport Card (Unobstructed Stage + Unified Control Dock) -->
+      <section id="viewport-card" class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] overflow-hidden">
+        <!-- Strictly Unobstructed Canvas Stage -->
+        <div class="viewport-stage bg-[#070a10]">
+          <div id="view-3d" class="h-full w-full"></div>
+          <canvas id="view-2d" class="hidden h-full w-full block"></canvas>
+        </div>
+
+        <!-- Unified Control & Camera Dock -->
+        <div class="border-t border-white/[0.08] bg-zinc-950/80 px-5 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <!-- Playback Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-play-pause" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-sky-400">
+                <span id="play-icon">❚❚</span>
+                <span id="play-label">Pause</span>
+              </button>
+              <button id="btn-step" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Step
+              </button>
+              <button id="btn-reset" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Reset
+              </button>
+              <button id="btn-replay" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Replay
+              </button>
+
+              <!-- Speed Multiplier Pills -->
+              <div class="ml-1 inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="speed-pills">
+                <button type="button" data-speed="0.25" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.25×</button>
+                <button type="button" data-speed="0.5" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.5×</button>
+                <button type="button" data-speed="1" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors">1×</button>
+                <button type="button" data-speed="2" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">2×</button>
+                <button type="button" data-speed="4" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">4×</button>
+              </div>
+            </div>
+
+            <!-- 3D Camera Presets & Follow Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="cam-pills">
+                <button type="button" data-cam="default" class="rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors">Default</button>
+                <button type="button" data-cam="side" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Side</button>
+                <button type="button" data-cam="front" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Front</button>
+                <button type="button" data-cam="top" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Top</button>
+                <button type="button" data-cam="follow" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Follow</button>
+              </div>
+
+              <button id="btn-autofollow" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Auto-Follow: Off
+              </button>
+              <button id="btn-reset-cam" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Reset View
+              </button>
+            </div>
+          </div>
+
+          <!-- Spacious Vector Legend Strip -->
+          <div class="mt-3.5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.06] pt-3 text-xs text-zinc-400">
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Primary Brass Pendulum A</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-rose-400"></span>Shadow Pendulum B (+δθ<sub>0</sub>)</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-sky-400"></span>Primary Motion Trail</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>Bob Velocities v<sub>1</sub>, v<sub>2</sub></span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-violet-400"></span>Angular Velocities ω<sub>1</sub>, ω<sub>2</sub></span>
+            <span class="ml-auto hidden font-mono text-[11px] text-zinc-500 xl:inline">Drag to orbit · Scroll to zoom</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Live Telemetry Strip (Spacious 8-Readout Instrument Panel) -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Live Telemetry</h2>
+          <span class="font-mono text-[11px] text-zinc-500">RK4 Fixed Step · Δt = 2.0 ms</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-4">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Elapsed Time</div>
+            <div id="tel-t" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">0.00 s</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Upper Angle θ<sub>1</sub></div>
+            <div id="tel-th1" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-amber-300">0.0°</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Lower Angle θ<sub>2</sub></div>
+            <div id="tel-th2" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-sky-300">0.0°</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Angular Speed ω<sub>1</sub> / ω<sub>2</sub></div>
+            <div id="tel-omega" class="mt-2 font-mono text-sm font-medium tabular-nums text-violet-300">0.00 / 0.00 rad/s</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Kinetic Energy K</div>
+            <div id="tel-ke" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-emerald-300">0.00 J</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Potential Energy U</div>
+            <div id="tel-pe" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-cyan-300">0.00 J</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Total Energy E</div>
+            <div id="tel-etot" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">0.00 J</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Angular Divergence δθ</div>
+            <div id="tel-div" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-rose-300">0.010°</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Four Analytical Summary Metric Cards -->
+      <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Peak Divergence</span>
+            <span class="rounded-md bg-rose-500/10 border border-rose-400/20 px-2 py-0.5 font-mono text-[11px] text-rose-300">δθ<sub>max</sub></span>
+          </div>
+          <div id="card-div" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0.01°</div>
+          <div id="card-div-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Initial offset δθ<sub>0</sub> = 0.01°</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Lyapunov Estimate</span>
+            <span class="rounded-md bg-violet-500/10 border border-violet-400/20 px-2 py-0.5 font-mono text-[11px] text-violet-300">λ<sub>FTLE</sub></span>
+          </div>
+          <div id="card-lyap" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0.00 s⁻¹</div>
+          <div id="card-lyap-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Exponential sensitivity rate</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Energy Drift</span>
+            <span class="rounded-md bg-emerald-500/10 border border-emerald-400/20 px-2 py-0.5 font-mono text-[11px] text-emerald-300">ΔE / E<sub>0</sub></span>
+          </div>
+          <div id="card-edrift" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0.000%</div>
+          <div id="card-edrift-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Ideal Hamiltonian conservation</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Lower Bob Flips</span>
+            <span class="rounded-md bg-amber-500/10 border border-amber-400/20 px-2 py-0.5 font-mono text-[11px] text-amber-300">N<sub>flip</sub></span>
+          </div>
+          <div id="card-flips" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0 flips</div>
+          <div id="card-flips-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Peak bob speed 0.00 m/s</div>
+        </div>
+      </section>
+
+      <!-- 4. Four Synchronized Real-Time Linear-Axis Chart.js Graphs -->
+      <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Phase Portrait (θ<sub>2</sub> vs. ω<sub>2</sub>)</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Lower pendulum state-space trajectory for primary &amp; shadow bobs</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">rad vs rad/s</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-phase"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Energy Conservation</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Kinetic K, potential U, and total mechanical energy over time</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">Joules</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-energy"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Angular Divergence (Butterfly Effect)</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Growth of angular separation between twin pendulums offset by δθ<sub>0</sub></p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">Degrees</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-divergence"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Joint Angles Over Time</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Coupled upper and lower pendulum angles θ<sub>1</sub>(t) and θ<sub>2</sub>(t)</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">Degrees</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-angles"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Comparison Mode Table -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Experimental Run Comparison</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Snapshot initial conditions, Lyapunov sensitivity, and peak dynamics across runs.</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button id="btn-record-run" type="button" class="rounded-xl border border-sky-400/30 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/25">
+              + Record Run
+            </button>
+            <button id="btn-clear-runs" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/80 px-3.5 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white">
+              Clear Runs
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-white/[0.06] bg-zinc-950/40">
+          <table class="w-full text-left font-mono text-xs">
+            <thead>
+              <tr class="border-b border-white/[0.08] bg-zinc-950/60 text-[11px] text-zinc-400">
+                <th class="px-4 py-3 font-medium">#</th>
+                <th class="px-4 py-3 font-sans font-medium">Experiment</th>
+                <th class="px-4 py-3 font-medium">θ<sub>1,0</sub> / θ<sub>2,0</sub></th>
+                <th class="px-4 py-3 font-medium">m<sub>1</sub> / m<sub>2</sub> (kg)</th>
+                <th class="px-4 py-3 font-medium">L<sub>1</sub> / L<sub>2</sub> (m)</th>
+                <th class="px-4 py-3 font-medium">E<sub>0</sub> (J)</th>
+                <th class="px-4 py-3 font-medium">δθ<sub>max</sub> (°)</th>
+                <th class="px-4 py-3 font-medium">λ<sub>FTLE</sub> (s⁻¹)</th>
+                <th class="px-4 py-3 font-medium">Flips</th>
+                <th class="px-4 py-3 font-medium">v<sub>2,max</sub> (m/s)</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-tbody" class="divide-y divide-white/[0.05] text-zinc-200">
+              <tr>
+                <td colspan="10" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">
+                  No runs recorded yet. Click "Record Run" to snapshot the current experiment.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. KaTeX Governing Equations Grid -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Governing Lagrangian Mechanics Equations</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Exact nonlinear coupled equations integrated simultaneously for both pendulums.</p>
+          </div>
+          <span class="rounded-md bg-zinc-950/80 border border-white/[0.07] px-2.5 py-1 font-mono text-[11px] text-zinc-400">Generalized Coordinates (θ₁, θ₂)</span>
+        </div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-amber-300">1. System Lagrangian &amp; Kinetic Energy</div>
+            <div id="eq-1" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-cyan-300">2. Gravitational Potential Energy</div>
+            <div id="eq-2" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-sky-300">3. Coupled Mass Matrix Dynamics</div>
+            <div id="eq-3" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-violet-300">4. Coriolis, Centrifugal &amp; Dissipative Torques</div>
+            <div id="eq-4" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-rose-300">5. Chaotic Divergence &amp; Lyapunov Exponent</div>
+            <div id="eq-5" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-emerald-300">6. Bob Kinematics &amp; Small-Angle Modes</div>
+            <div id="eq-6" class="text-zinc-100"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. HELPERS (Strict fmt / clamp / procedural textures / sprites / slider)
+  // =========================================================================
+  const fmt = (v, d = 2, fallback = '0.00') => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toFixed(d) : fallback;
+  };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+  const DEG2RAD = Math.PI / 180;
+  const RAD2DEG = 180 / Math.PI;
+
+  function makeCanvasTexture(width, height, drawFn, repeatX = 1, repeatY = 1) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    drawFn(ctx, width, height);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeLabelSprite(initialText, options = {}) {
+    const w = options.width || 340;
+    const h = options.height || 68;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const redraw = (text, accent = options.accent || '#38bdf8') => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(8, 11, 18, 0.88)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      const r = 14;
+      ctx.beginPath();
+      ctx.moveTo(r, 4);
+      ctx.lineTo(w - r, 4);
+      ctx.quadraticCurveTo(w - 4, 4, w - 4, r);
+      ctx.lineTo(w - 4, h - r);
+      ctx.quadraticCurveTo(w - 4, h - 4, w - r, h - 4);
+      ctx.lineTo(r, h - 4);
+      ctx.quadraticCurveTo(4, h - 4, 4, h - r);
+      ctx.lineTo(4, r);
+      ctx.quadraticCurveTo(4, 4, r, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f4f4f5';
+      ctx.font = options.font || '600 22px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h / 2 + 1);
+      tex.needsUpdate = true;
+    };
+
+    redraw(initialText);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    const scaleX = options.scaleX || 1.65;
+    sprite.scale.set(scaleX, scaleX * (h / w), 1);
+    sprite.userData.redraw = redraw;
+    return sprite;
+  }
+
+  function updateSliderTrack(inputEl) {
+    const min = Number(inputEl.min);
+    const max = Number(inputEl.max);
+    const val = Number(inputEl.value);
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    inputEl.style.setProperty('--pct', pct + '%');
+  }
+
+  // =========================================================================
+  // 2. DEFAULT_PARAMS, PRESETS (8 Distinct Regimes), PARAMS
+  // =========================================================================
+  const STORAGE_KEY = 'double_pendulum_studio_v1';
+
+  const DEFAULT_PARAMS = {
+    L1: 1.15,
+    L2: 1.05,
+    m1: 1.2,
+    m2: 1.0,
+    g: 9.81,
+    theta1Deg: 135,
+    theta2Deg: 155,
+    omega1: 0.0,
+    omega2: 0.0,
+    deltaDeg: 0.01,
+    damping: 0.18,
+    airDrag: 0.06,
+    enableShadow: true,
+    enableDamping: false,
+    enableAirDrag: false,
+    showVelVec: true,
+    showOmegaArcs: true,
+    showTrailA: true,
+    showTrailB: true
+  };
+
+  const PRESETS = [
+    {
+      id: 'chaotic_high',
+      name: 'Chaotic High Drop',
+      shortDesc: 'Classic high-energy chaos',
+      params: {
+        L1: 1.15, L2: 1.05, m1: 1.2, m2: 1.0, g: 9.81,
+        theta1Deg: 135, theta2Deg: 155, omega1: 0.0, omega2: 0.0,
+        deltaDeg: 0.01, damping: 0.18, airDrag: 0.06,
+        enableShadow: true, enableDamping: false, enableAirDrag: false,
+        showVelVec: true, showOmegaArcs: true, showTrailA: true, showTrailB: true
+      }
+    },
+    {
+      id: 'inverted_unstable',
+      name: 'Inverted Unstable',
+      shortDesc: 'Rapid top-dead divergence',
+      params: {
+        L1: 1.10, L2: 1.10, m1: 1.0, m2: 1.0, g: 9.81,
+        theta1Deg: 177, theta2Deg: 174, omega1: 0.0, omega2: 0.0,
+        deltaDeg: 0.01, damping: 0.18, airDrag: 0.06,
+        enableShadow: true, enableDamping: false, enableAirDrag: false,
+        showVelVec: true, showOmegaArcs: true, showTrailA: true, showTrailB: true
+      }
+    },
+    {
+      id: 'in_phase_mode',
+      name: 'In-Phase Mode',
+      shortDesc: 'Regular symmetric swing',
+      params: {
+        L1: 1.10, L2: 1.10, m1: 1.0, m2: 1.0, g: 9.81,
+        theta1Deg: 16, theta2Deg: 22.6, omega1: 0.0, omega2: 0.0,
+        deltaDeg: 0.01, damping: 0.18, airDrag: 0.06,
+        enableShadow: true, enableDamping: false, enableAirDrag: false,
+        showVelVec: true, showOmegaArcs: true, showTrailA: true, showTrailB: true
+      }
+    },
+    {
+      id: 'anti_phase_mode',
+      name: 'Anti-Phase Mode',
+      shortDesc: 'Counter-oscillating regular',
+      params: {
+        L1: 1.10, L2: 1.10, m1: 1.0, m2: 1.0, g: 9.81,
+        theta1Deg: 18, theta2Deg: -25.5, omega1: 0.0, omega2: 0.0,
+        deltaDeg: 0.01, damping: 0.18, airDrag: 0.06,
+        enableShadow: true, enableDamping: false, enableAirDrag: false,
+        showVelVec: true, showOmegaArcs: true, showTrailA: true, showTrailB: true
+      }
+    },
+    {
+      id: 'energy_beats',
+      name: 'Energy Beats',
+      shortDesc: 'Resonant energy exchange',
+      params: {
+        L1: 1.20, L2: 1.20, m1: 2.2, m2: 0.5, g: 9.81,
+        theta1Deg: 38, theta2Deg: 0, omega1: 0.0, omega2: 0.0,
+        deltaDeg: 0.01, damping: 0.18, airDrag: 0.06,
+        enableShadow: true, enableDamping: false, enableAirDrag: false,
+        showVelVec: true, showOmegaArcs: true, showTrailA: true, showTrailB: true
+      }
+    },
+    {
+      id: 'horizontal_release',
+      name: 'Horizontal 90°',
+      shortDesc: 'Transition to chaos',
+      params: {
+        L1: 1.20, L2: 1.00, m1: 1.0, m2: 1.5, g: 9.81,
+        theta1Deg: 90, theta2Deg: 90, omega1: 0.0, omega2: 0.0,
+        deltaDeg: 0.01, damping: 0.18, airDrag: 0.06,
+        enableShadow: true, enableDamping: false, enableAirDrag: false,
+        showVelVec: true, showOmegaArcs: true, showTrailA: true, showTrailB: true
+      }
+    },
+    {
+      id: 'whip_kick',
+      name: 'High-Spin Whip',
+      shortDesc: 'Overhead continuous flips',
+      params: {
+        L1: 1.15, L2: 0.95, m1: 1.4, m2: 0.8, g: 9.81,
+        theta1Deg: 45, theta2Deg: -90, omega1: 0.0, omega2: 6.4,
+        deltaDeg: 0.01, damping: 0.18, airDrag: 0.06,
+        enableShadow: true, enableDamping: false, enableAirDrag: false,
+        showVelVec: true, showOmegaArcs: true, showTrailA: true, showTrailB: true
+      }
+    },
+    {
+      id: 'damped_attractor',
+      name: 'Damped Settling',
+      shortDesc: 'Friction + air drag decay',
+      params: {
+        L1: 1.15, L2: 1.05, m1: 1.2, m2: 1.0, g: 9.81,
+        theta1Deg: 145, theta2Deg: 125, omega1: 0.0, omega2: 0.0,
+        deltaDeg: 0.01, damping: 0.24, airDrag: 0.08,
+        enableShadow: true, enableDamping: true, enableAirDrag: true,
+        showVelVec: true, showOmegaArcs: true, showTrailA: true, showTrailB: true
+      }
+    }
+  ];
+
+  let PARAMS = Object.assign({}, DEFAULT_PARAMS);
+  let activePresetName = PRESETS[0].name;
+
+  // =========================================================================
+  // 3. PURE PHYSICS KERNEL (EXACT LAGRANGIAN RK4, ZERO DOM / THREE CALLS)
+  // =========================================================================
+  const SIM_CONF = {
+    FIXED_DT: 0.002,
+    MAX_TRAIL: 700
+  };
+
+  function evalPendulumKinematics(th1, th2, w1, w2, p) {
+    const L1 = p.L1, L2 = p.L2, m1 = p.m1, m2 = p.m2, g = p.g;
+    const s1 = Math.sin(th1), c1 = Math.cos(th1);
+    const s2 = Math.sin(th2), c2 = Math.cos(th2);
+
+    const x1 = L1 * s1;
+    const y1 = -L1 * c1;
+    const x2 = x1 + L2 * s2;
+    const y2 = y1 - L2 * c2;
+
+    const vx1 = L1 * w1 * c1;
+    const vy1 = L1 * w1 * s1;
+    const vx2 = vx1 + L2 * w2 * c2;
+    const vy2 = vy1 + L2 * w2 * s2;
+
+    const v1 = Math.hypot(vx1, vy1);
+    const v2 = Math.hypot(vx2, vy2);
+
+    const K1 = 0.5 * m1 * (vx1 * vx1 + vy1 * vy1);
+    const K2 = 0.5 * m2 * (vx2 * vx2 + vy2 * vy2);
+    const KE = K1 + K2;
+    // Reference U = 0 at lowest equilibrium (theta1 = theta2 = 0)
+    const PE = m1 * g * L1 * (1.0 - c1) + m2 * g * (L1 * (1.0 - c1) + L2 * (1.0 - c2));
+    const E = KE + PE;
+
+    return { x1, y1, x2, y2, vx1, vy1, vx2, vy2, v1, v2, KE, PE, E };
+  }
+
+  function pendulumDerivs(th1, th2, w1, w2, p) {
+    const L1 = p.L1, L2 = p.L2, m1 = p.m1, m2 = p.m2, g = p.g;
+    const M = m1 + m2;
+    const dth = th1 - th2;
+    const sinD = Math.sin(dth);
+    const cosD = Math.cos(dth);
+
+    let R1 = -m2 * L1 * L2 * w2 * w2 * sinD - M * g * L1 * Math.sin(th1);
+    let R2 = m2 * L1 * L2 * w1 * w1 * sinD - m2 * g * L2 * Math.sin(th2);
+
+    if (p.enableDamping && p.damping > 0) {
+      const b = p.damping;
+      const tauJoint = b * (w2 - w1);
+      R1 += -b * w1 + tauJoint;
+      R2 += -tauJoint;
+    }
+
+    if (p.enableAirDrag && p.airDrag > 0) {
+      const cd = p.airDrag;
+      const s1 = Math.sin(th1), c1 = Math.cos(th1);
+      const s2 = Math.sin(th2), c2 = Math.cos(th2);
+      const vx1 = L1 * w1 * c1, vy1 = L1 * w1 * s1;
+      const vx2 = vx1 + L2 * w2 * c2, vy2 = vy1 + L2 * w2 * s2;
+      const spd1 = Math.hypot(vx1, vy1);
+      const spd2 = Math.hypot(vx2, vy2);
+      const fd1x = -cd * spd1 * vx1, fd1y = -cd * spd1 * vy1;
+      const fd2x = -cd * spd2 * vx2, fd2y = -cd * spd2 * vy2;
+      R1 += (fd1x + fd2x) * L1 * c1 + (fd1y + fd2y) * L1 * s1;
+      R2 += fd2x * L2 * c2 + fd2y * L2 * s2;
+    }
+
+    const denom = L1 * L1 * L2 * L2 * m2 * (m1 + m2 * sinD * sinD);
+    const a1 = (m2 * L2 * L2 * R1 - m2 * L1 * L2 * cosD * R2) / denom;
+    const a2 = (-m2 * L1 * L2 * cosD * R1 + M * L1 * L1 * R2) / denom;
+
+    return { dth1: w1, dth2: w2, dw1: a1, dw2: a2 };
+  }
+
+  function rk4Single(bob, p, dt) {
+    const k1 = pendulumDerivs(bob.th1, bob.th2, bob.w1, bob.w2, p);
+    const k2 = pendulumDerivs(
+      bob.th1 + 0.5 * dt * k1.dth1, bob.th2 + 0.5 * dt * k1.dth2,
+      bob.w1 + 0.5 * dt * k1.dw1, bob.w2 + 0.5 * dt * k1.dw2, p
+    );
+    const k3 = pendulumDerivs(
+      bob.th1 + 0.5 * dt * k2.dth1, bob.th2 + 0.5 * dt * k2.dth2,
+      bob.w1 + 0.5 * dt * k2.dw1, bob.w2 + 0.5 * dt * k2.dw2, p
+    );
+    const k4 = pendulumDerivs(
+      bob.th1 + dt * k3.dth1, bob.th2 + dt * k3.dth2,
+      bob.w1 + dt * k3.dw1, bob.w2 + dt * k3.dw2, p
+    );
+
+    bob.th1 += (dt / 6.0) * (k1.dth1 + 2 * k2.dth1 + 2 * k3.dth1 + k4.dth1);
+    bob.th2 += (dt / 6.0) * (k1.dth2 + 2 * k2.dth2 + 2 * k3.dth2 + k4.dth2);
+    bob.w1 += (dt / 6.0) * (k1.dw1 + 2 * k2.dw1 + 2 * k3.dw1 + k4.dw1);
+    bob.w2 += (dt / 6.0) * (k1.dw2 + 2 * k2.dw2 + 2 * k3.dw2 + k4.dw2);
+  }
+
+  function createInitialState(p) {
+    const th1 = p.theta1Deg * DEG2RAD;
+    const th2 = p.theta2Deg * DEG2RAD;
+    const dth0 = Math.max(1e-5, p.deltaDeg) * DEG2RAD;
+    const kin0 = evalPendulumKinematics(th1, th2, p.omega1, p.omega2, p);
+
+    return {
+      a: { th1, th2, w1: p.omega1, w2: p.omega2 },
+      b: { th1: th1 + dth0, th2, w1: p.omega1, w2: p.omega2 },
+      t: 0.0,
+      E0: kin0.E,
+      dPhi0: dth0,
+      maxDivDeg: p.deltaDeg,
+      maxV2: kin0.v2,
+      flips: 0,
+      lastFlipIdx: Math.floor((th2 + Math.PI) / (2 * Math.PI)),
+      lyapEst: 0.0,
+      lyapLocked: false,
+      halted: false,
+      haltReason: ''
+    };
+  }
+
+  function stepPhysics(state, p, dt) {
+    if (state.halted) return;
+    rk4Single(state.a, p, dt);
+    rk4Single(state.b, p, dt);
+    state.t += dt;
+
+    // Count bob-2 overhead flips (crossing odd multiples of pi)
+    const curFlipIdx = Math.floor((state.a.th2 + Math.PI) / (2 * Math.PI));
+    if (curFlipIdx !== state.lastFlipIdx) {
+      state.flips += Math.abs(curFlipIdx - state.lastFlipIdx);
+      state.lastFlipIdx = curFlipIdx;
+    }
+
+    const d1 = state.b.th1 - state.a.th1;
+    const d2 = state.b.th2 - state.a.th2;
+    const dw1 = state.b.w1 - state.a.w1;
+    const dw2 = state.b.w2 - state.a.w2;
+    const divRad = Math.hypot(d1, d2);
+    const divDeg = divRad * RAD2DEG;
+    if (divDeg > state.maxDivDeg) state.maxDivDeg = divDeg;
+
+    const dPhi = Math.hypot(d1, d2, dw1, dw2);
+    if (!state.lyapLocked && state.t > 0.25 && state.dPhi0 > 0) {
+      const ratio = Math.max(1e-9, dPhi / state.dPhi0);
+      state.lyapEst = Math.log(ratio) / state.t;
+      if (divDeg >= 35.0) {
+        state.lyapLocked = true;
+      }
+    }
+
+    const kinA = evalPendulumKinematics(state.a.th1, state.a.th2, state.a.w1, state.a.w2, p);
+    if (kinA.v2 > state.maxV2) state.maxV2 = kinA.v2;
+  }
+
+  function computeDerived(state, p) {
+    const kinA = evalPendulumKinematics(state.a.th1, state.a.th2, state.a.w1, state.a.w2, p);
+    const kinB = evalPendulumKinematics(state.b.th1, state.b.th2, state.b.w1, state.b.w2, p);
+    const d1Deg = Math.abs(state.b.th1 - state.a.th1) * RAD2DEG;
+    const d2Deg = Math.abs(state.b.th2 - state.a.th2) * RAD2DEG;
+    const divDeg = Math.hypot(d1Deg, d2Deg);
+    const energyDriftPct = state.E0 > 1e-5 ? ((kinA.E - state.E0) / state.E0) * 100.0 : 0.0;
+
+    return {
+      kinA, kinB,
+      th1Deg: state.a.th1 * RAD2DEG,
+      th2Deg: state.a.th2 * RAD2DEG,
+      d1Deg, d2Deg, divDeg,
+      energyDriftPct
+    };
+  }
+
+  // Runtime state & buffers
+  let STATE = createInitialState(PARAMS);
+  let HISTORY = [];
+  const MAX_HISTORY = 800;
+  let TRAIL_A = [];
+  let TRAIL_B = [];
+
+  let isRunning = true;
+  let playbackSpeed = 1.0;
+  let viewMode = '3d';
+  let autoFollow = false;
+  let currentCamPreset = 'default';
+  let accumulator = 0.0;
+  let historyTimer = 0.0;
+  let trailTimer = 0.0;
+  let lastFrameTime = performance.now();
+  let comparedRuns = [];
+
+  function pushTrailPoints(drv) {
+    TRAIL_A.push({ x: drv.kinA.x2, y: drv.kinA.y2 });
+    if (TRAIL_A.length > SIM_CONF.MAX_TRAIL) TRAIL_A.shift();
+    TRAIL_B.push({ x: drv.kinB.x2, y: drv.kinB.y2 });
+    if (TRAIL_B.length > SIM_CONF.MAX_TRAIL) TRAIL_B.shift();
+  }
+
+  // =========================================================================
+  // 4. THREE.JS r187 STUDIO 3D MODULE (Articulated Lab Stand + Brass Rods)
+  // =========================================================================
+  const WORLD_SCALE = 1.12;
+  const PIVOT_Y = 4.35;
+  const Z_A1 = 0.22;
+  const Z_A2 = 0.38;
+  const Z_B1 = 0.12;
+  const Z_B2 = 0.28;
+
+  const scene3D = {
+    initialized: false,
+    container: null,
+    renderer: null,
+    scene: null,
+    camera: null,
+    controls: null,
+    // Primary Pendulum A meshes
+    armA1Group: null,
+    armA1Bar: null,
+    bobA1Group: null,
+    bobA1Disk: null,
+    armA2Group: null,
+    armA2Bar: null,
+    bobA2Group: null,
+    bobA2Disk: null,
+    // Shadow Pendulum B meshes
+    shadowGroup: null,
+    armB1Group: null,
+    armB1Bar: null,
+    bobB1Group: null,
+    armB2Group: null,
+    armB2Bar: null,
+    bobB2Group: null,
+    // Trails with vertex color fading
+    trailALine: null,
+    trailAPos: null,
+    trailACol: null,
+    trailBLine: null,
+    trailBPos: null,
+    trailBCol: null,
+    // Vectors & Floating Sprite
+    arrowV1: null,
+    arrowV2: null,
+    bobLabel: null,
+    lastSpriteUpdate: 0,
+    lastBuiltL1: -1,
+    lastBuiltL2: -1,
+    lastBuiltM1: -1,
+    lastBuiltM2: -1
+  };
+
+  function init3D() {
+    if (scene3D.initialized || typeof window.THREE === 'undefined') return;
+    const container = document.getElementById('view-3d');
+    scene3D.container = container;
+
+    const w = Math.max(container.clientWidth, 320);
+    const h = Math.max(container.clientHeight, 280);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070a10);
+    scene.fog = new THREE.FogExp2(0x070a10, 0.018);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.78;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 120);
+    camera.position.set(4.8, 4.9, 8.2);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 24.0;
+    controls.target.set(0, 3.1, 0);
+    controls.update();
+
+    // 3-Point Studio Lighting
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f1420, 0.58);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.35);
+    keyLight.position.set(7.5, 13.5, 8.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1.5;
+    keyLight.shadow.camera.far = 34;
+    keyLight.shadow.camera.left = -7;
+    keyLight.shadow.camera.right = 7;
+    keyLight.shadow.camera.top = 8;
+    keyLight.shadow.camera.bottom = -6;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
+    rimLight.position.set(-8.5, 6.5, -9.0);
+    scene.add(rimLight);
+
+    // Procedural Textures (4 distinct CanvasTextures)
+    const benchTex = makeCanvasTexture(512, 512, (ctx, cw, ch) => {
+      ctx.fillStyle = '#0d121c';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= cw; i += 32) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i <= cw; i += 128) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(3, 6, 12, 0.65)';
+      for (let y = 32; y < ch; y += 64) {
+        for (let x = 32; x < cw; x += 64) {
+          ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }, 10, 10);
+
+    const brassTex = makeCanvasTexture(256, 256, (ctx, cw, ch) => {
+      const grad = ctx.createLinearGradient(0, 0, cw, 0);
+      grad.addColorStop(0, '#a88332');
+      grad.addColorStop(0.35, '#e5c168');
+      grad.addColorStop(0.65, '#c99e44');
+      grad.addColorStop(1, '#9a7528');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, cw, ch);
+      for (let i = 0; i < 160; i++) {
+        const y = (i / 160) * ch;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 244, 200, 0.08)' : 'rgba(60, 40, 8, 0.1)';
+        ctx.fillRect(0, y, cw, 1.2);
+      }
+    }, 1, 2);
+
+    const protractorTex = makeCanvasTexture(512, 512, (ctx, cw, ch) => {
+      ctx.clearRect(0, 0, cw, ch);
+      const cx = cw / 2, cy = ch / 2, rOut = 240, rIn = 172;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rOut, 0, Math.PI * 2);
+      ctx.arc(cx, cy, rIn, 0, Math.PI * 2, true);
+      ctx.fillStyle = 'rgba(15, 21, 33, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy, rOut - 2, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, Math.PI * 2); ctx.stroke();
+
+      for (let deg = 0; deg < 360; deg += 5) {
+        // 0 deg at bottom (-Y in canvas is +PI/2)
+        const ang = Math.PI / 2 - deg * DEG2RAD;
+        const isMajor = deg % 30 === 0;
+        const isMed = deg % 15 === 0;
+        const r1 = rOut - 6;
+        const r2 = isMajor ? rOut - 28 : (isMed ? rOut - 20 : rOut - 13);
+        ctx.strokeStyle = isMajor ? '#38bdf8' : '#94a3b8';
+        ctx.lineWidth = isMajor ? 3 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+        ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+        ctx.stroke();
+
+        if (deg % 45 === 0) {
+          const lblDeg = deg > 180 ? deg - 360 : deg;
+          const rTxt = rOut - 48;
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '600 18px JetBrains Mono, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lblDeg + '°', cx + Math.cos(ang) * rTxt, cy + Math.sin(ang) * rTxt);
+        }
+      }
+    }, 1, 1);
+
+    const rulerTex = makeCanvasTexture(1024, 128, (ctx, cw, ch) => {
+      ctx.fillStyle = '#181e2a';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(2, 2, cw - 4, ch - 4);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 22px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      for (let i = 0; i <= 40; i++) {
+        const x = 40 + (i / 40) * (cw - 80);
+        const isMajor = i % 5 === 0;
+        ctx.strokeStyle = isMajor ? '#38bdf8' : '#64748b';
+        ctx.lineWidth = isMajor ? 3 : 1.5;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, isMajor ? 40 : 18); ctx.stroke();
+        if (isMajor) {
+          const val = -2 + i * 0.1;
+          ctx.fillText((val > 0 ? '+' : '') + fmt(val, 1) + 'm', x, 86);
+        }
+      }
+    }, 1, 1);
+
+    // 1. Optical Studio Bench at Y = 0
+    const bench = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 46),
+      new THREE.MeshStandardMaterial({ map: benchTex, roughness: 0.72, metalness: 0.18 })
+    );
+    bench.rotation.x = -Math.PI / 2;
+    bench.position.y = 0;
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // Shared PBR Materials
+    const castIronMat = new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.46, metalness: 0.76 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xb8c4d4, roughness: 0.22, metalness: 0.92 });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.34, metalness: 0.85 });
+    const brassMat = new THREE.MeshStandardMaterial({ map: brassTex, roughness: 0.24, metalness: 0.88 });
+    const brassBobMat = new THREE.MeshStandardMaterial({ color: 0xdcb455, roughness: 0.2, metalness: 0.92 });
+    const shadowMat = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.55,
+      roughness: 0.25, metalness: 0.2, transparent: true, opacity: 0.36, depthWrite: false
+    });
+
+    // 2. Articulated Metallic Lab Stand (Exact Contact Arithmetic: Base on Y = 0)
+    const standGroup = new THREE.Group();
+    const baseH = 0.22;
+    const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(3.8, baseH, 2.5), castIronMat);
+    baseSlab.position.set(0, baseH / 2, -0.9);
+    baseSlab.castShadow = true;
+    baseSlab.receiveShadow = true;
+    standGroup.add(baseSlab);
+
+    // Beveled leveling feet & hex tie-down bolts on corners
+    const footGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.05, 24);
+    const boltGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.04, 6);
+    [[-1.62, -1.92], [1.62, -1.92], [-1.62, 0.12], [1.62, 0.12]].forEach(([fx, fz]) => {
+      const foot = new THREE.Mesh(footGeo, steelMat);
+      foot.position.set(fx, 0.025, fz);
+      standGroup.add(foot);
+      const bolt = new THREE.Mesh(boltGeo, steelMat);
+      bolt.position.set(fx, baseH + 0.02, fz);
+      standGroup.add(bolt);
+    });
+
+    // Metric reference scale mounted flush on front base lip
+    const rulerMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 0.018, 0.34),
+      new THREE.MeshStandardMaterial({ map: rulerTex, roughness: 0.45, metalness: 0.25 })
+    );
+    rulerMesh.position.set(0, baseH + 0.009, 0.12);
+    rulerMesh.receiveShadow = true;
+    standGroup.add(rulerMesh);
+
+    // Main Vertical Column rising at z = -1.10 from Y = baseH to Y = PIVOT_Y + 0.22
+    const mastZ = -1.10;
+    const mastH = (PIVOT_Y + 0.22) - baseH;
+    const mastFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.14, 32), darkSteelMat);
+    mastFlange.position.set(0, baseH + 0.07, mastZ);
+    mastFlange.castShadow = true;
+    standGroup.add(mastFlange);
+
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.145, mastH, 32), steelMat);
+    mast.position.set(0, baseH + mastH / 2, mastZ);
+    mast.castShadow = true;
+    mast.receiveShadow = true;
+    standGroup.add(mast);
+
+    // Rear angled gusset strut from base rear to mid-mast for realistic structural rigidity
+    const strutStart = new THREE.Vector3(0, baseH + 0.08, -1.88);
+    const strutEnd = new THREE.Vector3(0, 2.25, mastZ);
+    const strutDir = new THREE.Vector3().subVectors(strutEnd, strutStart);
+    const strutLen = strutDir.length();
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, strutLen, 20), darkSteelMat);
+    strut.position.copy(strutStart).add(strutEnd).multiplyScalar(0.5);
+    strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), strutDir.clone().normalize());
+    strut.castShadow = true;
+    standGroup.add(strut);
+
+    // Overhead Machined Cantilever Arm (spans z = -1.24 to z = 0.00 at y = PIVOT_Y)
+    const armLenZ = 1.24;
+    const cantArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, armLenZ), castIronMat);
+    cantArm.position.set(0, PIVOT_Y, -armLenZ / 2);
+    cantArm.castShadow = true;
+    cantArm.receiveShadow = true;
+    standGroup.add(cantArm);
+
+    // Decorative stiffening side ribs along cantilever arm
+    [-0.22, 0.22].forEach((rx) => {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, armLenZ - 0.1), darkSteelMat);
+      rib.position.set(rx, PIVOT_Y, -armLenZ / 2);
+      standGroup.add(rib);
+    });
+
+    // Precision Front Bearing Flange (z = 0.00 to 0.07) & Main Pivot Axle
+    const bearingFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.07, 32), darkSteelMat);
+    bearingFlange.rotation.x = Math.PI / 2;
+    bearingFlange.position.set(0, PIVOT_Y, 0.035);
+    bearingFlange.castShadow = true;
+    standGroup.add(bearingFlange);
+
+    // Graduated Protractor Ring seated flush at z = 0.075
+    const protDisk = new THREE.Mesh(
+      new THREE.CircleGeometry(0.72, 64),
+      new THREE.MeshStandardMaterial({ map: protractorTex, transparent: true, roughness: 0.4, metalness: 0.25, side: THREE.DoubleSide })
+    );
+    protDisk.position.set(0, PIVOT_Y, 0.072);
+    standGroup.add(protDisk);
+
+    // Main Stainless Steel Pivot Axle extending to z = 0.28
+    const mainAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 24), steelMat);
+    mainAxle.rotation.x = Math.PI / 2;
+    mainAxle.position.set(0, PIVOT_Y, 0.14);
+    standGroup.add(mainAxle);
+
+    const endNut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 6), brassBobMat);
+    endNut.rotation.x = Math.PI / 2;
+    endNut.position.set(0, PIVOT_Y, 0.30);
+    standGroup.add(endNut);
+
+    scene.add(standGroup);
+
+    // 3. Primary Weighted Brass Double Pendulum A
+    const armA1Group = new THREE.Group();
+    const armA1Bar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.0, 0.065), brassMat);
+    armA1Bar.castShadow = true;
+    armA1Bar.receiveShadow = true;
+    armA1Group.add(armA1Bar);
+    // Upper pivot bearing collar
+    const hubA0 = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.08, 28), steelMat);
+    hubA0.rotation.x = Math.PI / 2;
+    armA1Group.add(hubA0);
+    scene.add(armA1Group);
+
+    const bobA1Group = new THREE.Group();
+    const bobA1Disk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 36), brassBobMat);
+    bobA1Disk.rotation.x = Math.PI / 2;
+    bobA1Disk.castShadow = true;
+    bobA1Disk.receiveShadow = true;
+    bobA1Group.add(bobA1Disk);
+
+    const bobA1Ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.018, 12, 36), darkSteelMat);
+    bobA1Ring.position.z = 0.072;
+    bobA1Group.add(bobA1Ring);
+
+    // Precision stepped joint pin connecting Bob 1 (Z_A1) forward to Rod 2 (Z_A2)
+    const jointPin = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, (Z_A2 - Z_A1) + 0.12, 24), steelMat);
+    jointPin.rotation.x = Math.PI / 2;
+    jointPin.position.z = (Z_A2 - Z_A1) / 2;
+    jointPin.castShadow = true;
+    bobA1Group.add(jointPin);
+    scene.add(bobA1Group);
+
+    const armA2Group = new THREE.Group();
+    const armA2Bar = new THREE.Mesh(new THREE.BoxGeometry(0.095, 1.0, 0.06), brassMat);
+    armA2Bar.castShadow = true;
+    armA2Bar.receiveShadow = true;
+    armA2Group.add(armA2Bar);
+    const hubA1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.075, 28), steelMat);
+    hubA1.rotation.x = Math.PI / 2;
+    armA2Group.add(hubA1);
+    scene.add(armA2Group);
+
+    const bobA2Group = new THREE.Group();
+    const bobA2Disk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.15, 36), brassBobMat);
+    bobA2Disk.rotation.x = Math.PI / 2;
+    bobA2Disk.castShadow = true;
+    bobA2Disk.receiveShadow = true;
+    bobA2Group.add(bobA2Disk);
+
+    // Emissive cyan optical tracker core on Bob 2
+    const bobA2Core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.068, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.1, roughness: 0.15 })
+    );
+    bobA2Core.position.z = 0.07;
+    bobA2Group.add(bobA2Core);
+    scene.add(bobA2Group);
+
+    // 4. Shadow Pendulum B (Translucent Rose-Crimson Ghost Twin)
+    const shadowGroup = new THREE.Group();
+    const armB1Group = new THREE.Group();
+    const armB1Bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.045), shadowMat);
+    armB1Group.add(armB1Bar);
+    shadowGroup.add(armB1Group);
+
+    const bobB1Group = new THREE.Group();
+    const bobB1Mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 28), shadowMat);
+    bobB1Mesh.rotation.x = Math.PI / 2;
+    bobB1Group.add(bobB1Mesh);
+    shadowGroup.add(bobB1Group);
+
+    const armB2Group = new THREE.Group();
+    const armB2Bar = new THREE.Mesh(new THREE.BoxGeometry(0.072, 1.0, 0.042), shadowMat);
+    armB2Group.add(armB2Bar);
+    shadowGroup.add(armB2Group);
+
+    const bobB2Group = new THREE.Group();
+    const bobB2Mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.09, 28), shadowMat);
+    bobB2Mesh.rotation.x = Math.PI / 2;
+    bobB2Group.add(bobB2Mesh);
+    shadowGroup.add(bobB2Group);
+    scene.add(shadowGroup);
+
+    // 5. Pre-Allocated Fading 3D Motion Trails (Vertex Colors)
+    const nMax = SIM_CONF.MAX_TRAIL;
+    const trailAPos = new Float32Array(nMax * 3);
+    const trailACol = new Float32Array(nMax * 3);
+    const trailAGeo = new THREE.BufferGeometry();
+    trailAGeo.setAttribute('position', new THREE.BufferAttribute(trailAPos, 3));
+    trailAGeo.setAttribute('color', new THREE.BufferAttribute(trailACol, 3));
+    trailAGeo.setDrawRange(0, 0);
+    const trailALine = new THREE.Line(trailAGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.96 }));
+    scene.add(trailALine);
+
+    const trailBPos = new Float32Array(nMax * 3);
+    const trailBCol = new Float32Array(nMax * 3);
+    const trailBGeo = new THREE.BufferGeometry();
+    trailBGeo.setAttribute('position', new THREE.BufferAttribute(trailBPos, 3));
+    trailBGeo.setAttribute('color', new THREE.BufferAttribute(trailBCol, 3));
+    trailBGeo.setDrawRange(0, 0);
+    const trailBLine = new THREE.Line(trailBGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.82 }));
+    scene.add(trailBLine);
+
+    // 6. Dynamic Velocity Vector Arrows & Floating Readout Sprite
+    const arrowV1 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.8, 0x10b981, 0.18, 0.1);
+    const arrowV2 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.8, 0x34d399, 0.2, 0.11);
+    scene.add(arrowV1, arrowV2);
+
+    const bobLabel = makeLabelSprite('θ₂ = 0.0° · ω₂ = 0.00', { width: 340, height: 64, scaleX: 1.55, accent: '#38bdf8' });
+    scene.add(bobLabel);
+
+    scene3D.renderer = renderer;
+    scene3D.scene = scene;
+    scene3D.camera = camera;
+    scene3D.controls = controls;
+    scene3D.armA1Group = armA1Group;
+    scene3D.armA1Bar = armA1Bar;
+    scene3D.bobA1Group = bobA1Group;
+    scene3D.bobA1Disk = bobA1Disk;
+    scene3D.armA2Group = armA2Group;
+    scene3D.armA2Bar = armA2Bar;
+    scene3D.bobA2Group = bobA2Group;
+    scene3D.bobA2Disk = bobA2Disk;
+    scene3D.shadowGroup = shadowGroup;
+    scene3D.armB1Group = armB1Group;
+    scene3D.armB1Bar = armB1Bar;
+    scene3D.bobB1Group = bobB1Group;
+    scene3D.armB2Group = armB2Group;
+    scene3D.armB2Bar = armB2Bar;
+    scene3D.bobB2Group = bobB2Group;
+    scene3D.trailALine = trailALine;
+    scene3D.trailAPos = trailAPos;
+    scene3D.trailACol = trailACol;
+    scene3D.trailBLine = trailBLine;
+    scene3D.trailBPos = trailBPos;
+    scene3D.trailBCol = trailBCol;
+    scene3D.arrowV1 = arrowV1;
+    scene3D.arrowV2 = arrowV2;
+    scene3D.bobLabel = bobLabel;
+    scene3D.initialized = true;
+  }
+
+  function updatePendulumGeometryScale(p) {
+    const sL1 = p.L1 * WORLD_SCALE;
+    const sL2 = p.L2 * WORLD_SCALE;
+    if (sL1 !== scene3D.lastBuiltL1) {
+      scene3D.armA1Bar.scale.set(1, sL1, 1);
+      scene3D.armA1Bar.position.set(0, -sL1 / 2, 0);
+      scene3D.armB1Bar.scale.set(1, sL1, 1);
+      scene3D.armB1Bar.position.set(0, -sL1 / 2, 0);
+      scene3D.lastBuiltL1 = sL1;
+    }
+    if (sL2 !== scene3D.lastBuiltL2) {
+      scene3D.armA2Bar.scale.set(1, sL2, 1);
+      scene3D.armA2Bar.position.set(0, -sL2 / 2, 0);
+      scene3D.armB2Bar.scale.set(1, sL2, 1);
+      scene3D.armB2Bar.position.set(0, -sL2 / 2, 0);
+      scene3D.lastBuiltL2 = sL2;
+    }
+    if (p.m1 !== scene3D.lastBuiltM1) {
+      const r1 = clamp(0.68 + 0.24 * Math.cbrt(p.m1), 0.72, 1.35);
+      scene3D.bobA1Disk.scale.set(r1, 1, r1);
+      scene3D.lastBuiltM1 = p.m1;
+    }
+    if (p.m2 !== scene3D.lastBuiltM2) {
+      const r2 = clamp(0.68 + 0.24 * Math.cbrt(p.m2), 0.72, 1.35);
+      scene3D.bobA2Disk.scale.set(r2, 1, r2);
+      scene3D.lastBuiltM2 = p.m2;
+    }
+  }
+
+  function update3DArrow(ah, origin, vx, vy, scale, maxLen, visible) {
+    const mag = Math.hypot(vx, vy);
+    if (!visible || mag < 0.04) {
+      ah.visible = false;
+      return;
+    }
+    ah.visible = true;
+    ah.position.copy(origin);
+    ah.setDirection(new THREE.Vector3(vx / mag, vy / mag, 0));
+    const len = clamp(mag * scale, 0.22, maxLen);
+    ah.setLength(len, Math.min(0.22, len * 0.34), Math.min(0.11, len * 0.18));
+  }
+
+  function updateFadingTrail(line, posArr, colArr, pts, zPlane, rTip, gTip, bTip, visible) {
+    line.visible = visible;
+    if (!visible) return;
+    const count = pts.length;
+    const bgR = 0.03, bgG = 0.045, bgB = 0.07;
+    for (let i = 0; i < count; i++) {
+      const idx = i * 3;
+      posArr[idx] = pts[i].x * WORLD_SCALE;
+      posArr[idx + 1] = PIVOT_Y + pts[i].y * WORLD_SCALE;
+      posArr[idx + 2] = zPlane;
+
+      const u = count > 1 ? i / (count - 1) : 1.0;
+      const fade = u * u;
+      colArr[idx] = bgR + (rTip - bgR) * fade;
+      colArr[idx + 1] = bgG + (gTip - bgG) * fade;
+      colArr[idx + 2] = bgB + (bTip - bgB) * fade;
+    }
+    line.geometry.setDrawRange(0, count);
+    line.geometry.attributes.position.needsUpdate = true;
+    line.geometry.attributes.color.needsUpdate = true;
+  }
+
+  function sync3D(state, drv, p) {
+    if (!scene3D.initialized) return;
+    updatePendulumGeometryScale(p);
+
+    const kA = drv.kinA;
+    const kB = drv.kinB;
+
+    // Position Primary Pendulum A
+    const p1A = new THREE.Vector3(kA.x1 * WORLD_SCALE, PIVOT_Y + kA.y1 * WORLD_SCALE, Z_A1);
+    const p2A = new THREE.Vector3(kA.x2 * WORLD_SCALE, PIVOT_Y + kA.y2 * WORLD_SCALE, Z_A2);
+
+    scene3D.armA1Group.position.set(0, PIVOT_Y, Z_A1);
+    scene3D.armA1Group.rotation.z = state.a.th1;
+    scene3D.bobA1Group.position.copy(p1A);
+
+    scene3D.armA2Group.position.set(p1A.x, p1A.y, Z_A2);
+    scene3D.armA2Group.rotation.z = state.a.th2;
+    scene3D.bobA2Group.position.copy(p2A);
+
+    // Position Shadow Pendulum B
+    scene3D.shadowGroup.visible = p.enableShadow;
+    if (p.enableShadow) {
+      const p1B = new THREE.Vector3(kB.x1 * WORLD_SCALE, PIVOT_Y + kB.y1 * WORLD_SCALE, Z_B1);
+      const p2B = new THREE.Vector3(kB.x2 * WORLD_SCALE, PIVOT_Y + kB.y2 * WORLD_SCALE, Z_B2);
+      scene3D.armB1Group.position.set(0, PIVOT_Y, Z_B1);
+      scene3D.armB1Group.rotation.z = state.b.th1;
+      scene3D.bobB1Group.position.copy(p1B);
+      scene3D.armB2Group.position.set(p1B.x, p1B.y, Z_B2);
+      scene3D.armB2Group.rotation.z = state.b.th2;
+      scene3D.bobB2Group.position.copy(p2B);
+    }
+
+    // Fading 3D Trails
+    updateFadingTrail(scene3D.trailALine, scene3D.trailAPos, scene3D.trailACol, TRAIL_A, Z_A2 + 0.02, 0.22, 0.74, 0.97, p.showTrailA);
+    updateFadingTrail(scene3D.trailBLine, scene3D.trailBPos, scene3D.trailBCol, TRAIL_B, Z_B2 - 0.02, 0.96, 0.25, 0.37, p.enableShadow && p.showTrailB);
+
+    // Live 3D Velocity Vectors
+    update3DArrow(scene3D.arrowV1, new THREE.Vector3(p1A.x, p1A.y, Z_A1 + 0.09), kA.vx1, kA.vy1, 0.16, 1.4, p.showVelVec);
+    update3DArrow(scene3D.arrowV2, new THREE.Vector3(p2A.x, p2A.y, Z_A2 + 0.09), kA.vx2, kA.vy2, 0.16, 1.6, p.showVelVec);
+
+    // Floating Sprite Readout
+    scene3D.bobLabel.position.set(p2A.x, p2A.y + 0.44, p2A.z + 0.15);
+    const now = performance.now();
+    if (now - scene3D.lastSpriteUpdate > 70) {
+      scene3D.lastSpriteUpdate = now;
+      scene3D.bobLabel.userData.redraw(
+        'θ₂=' + fmt(drv.th2Deg, 1) + '° · ω₂=' + fmt(state.a.w2, 2),
+        '#38bdf8'
+      );
+    }
+
+    // Auto-Follow smooth tracking
+    if (autoFollow || currentCamPreset === 'follow') {
+      scene3D.controls.target.lerp(p2A, 0.08);
+      if (currentCamPreset === 'follow') {
+        const desiredCam = new THREE.Vector3(p2A.x + 2.6, p2A.y + 1.4, p2A.z + 4.8);
+        scene3D.camera.position.lerp(desiredCam, 0.05);
+      }
+    }
+
+    scene3D.controls.update();
+    scene3D.renderer.render(scene3D.scene, scene3D.camera);
+  }
+
+  function setCameraPreset(preset) {
+    currentCamPreset = preset;
+    if (!scene3D.initialized) return;
+    const tgt = new THREE.Vector3(0, 3.1, 0);
+    if (preset === 'default') {
+      scene3D.camera.position.set(4.8, 4.9, 8.2);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'side') {
+      scene3D.camera.position.set(9.2, 3.4, 0.25);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'front') {
+      scene3D.camera.position.set(0.02, 3.25, 9.4);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'top') {
+      scene3D.camera.position.set(0.02, 11.4, 0.8);
+      scene3D.controls.target.set(0, 2.5, 0);
+    } else if (preset === 'follow') {
+      const kA = evalPendulumKinematics(STATE.a.th1, STATE.a.th2, STATE.a.w1, STATE.a.w2, PARAMS);
+      const p2A = new THREE.Vector3(kA.x2 * WORLD_SCALE, PIVOT_Y + kA.y2 * WORLD_SCALE, Z_A2);
+      scene3D.controls.target.copy(p2A);
+      scene3D.camera.position.set(p2A.x + 2.6, p2A.y + 1.4, p2A.z + 4.8);
+    }
+    scene3D.controls.update();
+    updateCamPillUI();
+  }
+
+  function resize3D() {
+    if (!scene3D.initialized || !scene3D.container) return;
+    const w = scene3D.container.clientWidth;
+    const h = scene3D.container.clientHeight;
+    if (w < 10 || h < 10) return;
+    scene3D.camera.aspect = w / h;
+    scene3D.camera.updateProjectionMatrix();
+    scene3D.renderer.setSize(w, h);
+  }
+
+  // =========================================================================
+  // 5. SYNCED HIGH-DPI 2D SCIENTIFIC CANVAS (Schematic + ω Arcs + Divergence)
+  // =========================================================================
+  const canvas2D = {
+    el: null,
+    ctx: null,
+    cssW: 800,
+    cssH: 460,
+    dpr: 1
+  };
+
+  function init2D() {
+    canvas2D.el = document.getElementById('view-2d');
+    canvas2D.ctx = canvas2D.el.getContext('2d');
+    resize2D();
+  }
+
+  function resize2D() {
+    if (!canvas2D.el) return;
+    const stage = canvas2D.el.parentElement;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w < 10 || h < 10) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas2D.cssW = w;
+    canvas2D.cssH = h;
+    canvas2D.dpr = dpr;
+    canvas2D.el.width = Math.round(w * dpr);
+    canvas2D.el.height = Math.round(h * dpr);
+  }
+
+  function draw2DPillLabel(ctx, text, x, y, borderCol, textCol = '#f4f4f5') {
+    ctx.save();
+    ctx.font = '600 11px JetBrains Mono, monospace';
+    const padX = 8;
+    const tw = ctx.measureText(text).width;
+    const bw = tw + padX * 2;
+    const bh = 21;
+    const rx = x - bw / 2;
+    const ry = y - bh / 2;
+    ctx.fillStyle = 'rgba(8, 11, 18, 0.9)';
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, bw, bh, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textCol;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  function draw2DArrow(ctx, x1, y1, x2, y2, color, label, lineWidth = 2.2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 7) return;
+    const ang = Math.atan2(dy, dx);
+    const headLen = Math.min(11, len * 0.35);
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * headLen * 0.72, y2 - Math.sin(ang) * headLen * 0.72);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - headLen * Math.cos(ang - 0.42), y2 - headLen * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - headLen * Math.cos(ang + 0.42), y2 - headLen * Math.sin(ang + 0.42));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    if (label) {
+      draw2DPillLabel(ctx, label, x2 + Math.cos(ang) * 18, y2 + Math.sin(ang) * 15, color);
+    }
+  }
+
+  function drawAngularVelocityArc(ctx, cx, cy, radius, thetaRad, omega, color, label) {
+    if (Math.abs(omega) < 0.08) return;
+    // In screen coordinates: rod direction from center is angle = PI/2 - thetaRad
+    const baseAng = Math.PI / 2 - thetaRad;
+    const sweep = clamp(Math.abs(omega) * 0.16, 0.25, 1.55);
+    // Positive omega increases theta (CCW in physics = decreasing screen angle)
+    const dir = omega > 0 ? -1 : 1;
+    const startAng = baseAng;
+    const endAng = baseAng + dir * sweep;
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, startAng, endAng, dir < 0);
+    ctx.stroke();
+
+    // Tangent arrowhead at endAng
+    const tipX = cx + Math.cos(endAng) * radius;
+    const tipY = cy + Math.sin(endAng) * radius;
+    const tanAng = endAng + dir * (Math.PI / 2);
+    const hl = 8;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tipX - hl * Math.cos(tanAng - 0.45), tipY - hl * Math.sin(tanAng - 0.45));
+    ctx.lineTo(tipX - hl * Math.cos(tanAng + 0.45), tipY - hl * Math.sin(tanAng + 0.45));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    if (label) {
+      const midAng = baseAng + dir * sweep * 0.55;
+      draw2DPillLabel(ctx, label, cx + Math.cos(midAng) * (radius + 22), cy + Math.sin(midAng) * (radius + 18), color, '#e9d5ff');
+    }
+  }
+
+  function render2D(state, drv, p) {
+    if (!canvas2D.ctx) return;
+    const ctx = canvas2D.ctx;
+    const w = canvas2D.cssW;
+    const h = canvas2D.cssH;
+    const dpr = canvas2D.dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#080a0f';
+    ctx.fillRect(0, 0, w, h);
+
+    const padL = 56, padR = 32, padT = 42, padB = 42;
+    const plotW = Math.max(80, w - padL - padR);
+    const plotH = Math.max(80, h - padT - padB);
+
+    const maxReach = (p.L1 + p.L2) + 0.45;
+    const scale = Math.min(plotW / (2 * maxReach), plotH / (2 * maxReach));
+    const cx = padL + plotW * 0.5;
+    const cy = padT + plotH * 0.5;
+
+    const worldToScreen = (wx, wy) => ({
+      sx: cx + wx * scale,
+      sy: cy - wy * scale
+    });
+
+    // LAYER 1: Subtle Engineering Grid + Labeled Axes + 1.0 m Scale Bar
+    const minorStep = 0.25;
+    const majorStep = 1.0;
+    const xLim = Math.ceil((plotW * 0.5) / scale);
+    const yLim = Math.ceil((plotH * 0.5) / scale);
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.055)';
+    ctx.lineWidth = 1;
+    for (let x = -xLim; x <= xLim; x += minorStep) {
+      const pt = worldToScreen(x, 0);
+      if (pt.sx >= padL && pt.sx <= w - padR) {
+        ctx.beginPath(); ctx.moveTo(pt.sx, padT); ctx.lineTo(pt.sx, h - padB); ctx.stroke();
+      }
+    }
+    for (let y = -yLim; y <= yLim; y += minorStep) {
+      const pt = worldToScreen(0, y);
+      if (pt.sy >= padT && pt.sy <= h - padB) {
+        ctx.beginPath(); ctx.moveTo(padL, pt.sy); ctx.lineTo(w - padR, pt.sy); ctx.stroke();
+      }
+    }
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.fillStyle = '#71717a';
+    ctx.font = '500 10.5px JetBrains Mono, monospace';
+    for (let x = -Math.floor(xLim); x <= Math.floor(xLim); x += majorStep) {
+      const pt = worldToScreen(x, 0);
+      if (pt.sx >= padL && pt.sx <= w - padR) {
+        ctx.beginPath(); ctx.moveTo(pt.sx, padT); ctx.lineTo(pt.sx, h - padB); ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillText(fmt(x, 0) + 'm', pt.sx, h - padB + 16);
+      }
+    }
+    for (let y = -Math.floor(yLim); y <= Math.floor(yLim); y += majorStep) {
+      const pt = worldToScreen(0, y);
+      if (pt.sy >= padT && pt.sy <= h - padB) {
+        ctx.beginPath(); ctx.moveTo(padL, pt.sy); ctx.lineTo(w - padR, pt.sy); ctx.stroke();
+        ctx.textAlign = 'right';
+        ctx.fillText(fmt(y, 0) + 'm', padL - 8, pt.sy + 3);
+      }
+    }
+
+    // Center axes & vertical plumb line (theta = 0)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(padL, cy); ctx.lineTo(w - padR, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, h - padB); ctx.stroke();
+
+    // Reach envelope circle & subtle protractor reticle
+    const reachPx = (p.L1 + p.L2) * scale;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.arc(cx, cy, reachPx, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const protR = Math.min(54, p.L1 * scale * 0.48);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, protR, 0, Math.PI * 2); ctx.stroke();
+
+    // Header caption & physical scale bar
+    ctx.fillStyle = '#f4f4f5';
+    ctx.font = '600 12px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('2D Mechanical Schematic — Primary (Brass) vs. Shadow (+' + fmt(p.deltaDeg, 3) + '° Offset)', 20, 24);
+
+    const barPx = 1.0 * scale;
+    const barX = w - padR - barPx - 6;
+    const barY = padT + 14;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(barX, barY); ctx.lineTo(barX + barPx, barY);
+    ctx.moveTo(barX, barY - 4); ctx.lineTo(barX, barY + 4);
+    ctx.moveTo(barX + barPx, barY - 4); ctx.lineTo(barX + barPx, barY + 4);
+    ctx.stroke();
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '500 10.5px JetBrains Mono, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('1.0 m', barX + barPx / 2, barY + 15);
+
+    // LAYER 2: Overhead Mounting Bracket Cross-Section
+    const bGrad = ctx.createLinearGradient(cx - 28, cy - 18, cx + 28, cy + 4);
+    bGrad.addColorStop(0, '#334155');
+    bGrad.addColorStop(1, '#1e293b');
+    ctx.fillStyle = bGrad;
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 26, cy - 16, 52, 16, [5, 5, 2, 2]);
+    ctx.fill();
+    ctx.stroke();
+
+    // LAYER 3: Alpha-Faded Continuous Trails (Shadow B then Primary A)
+    function drawTrail2D(pts, rgbStr, visible) {
+      if (!visible || pts.length < 2) return;
+      const n = pts.length;
+      const chunks = 18;
+      const step = Math.max(1, Math.floor(n / chunks));
+      for (let start = 0; start < n - 1; start += step) {
+        const end = Math.min(n - 1, start + step);
+        const u = end / n;
+        ctx.strokeStyle = 'rgba(' + rgbStr + ', ' + fmt(0.08 + 0.85 * u * u, 2) + ')';
+        ctx.lineWidth = 1.2 + 1.4 * u;
+        ctx.beginPath();
+        for (let i = start; i <= end; i++) {
+          const pt = worldToScreen(pts[i].x, pts[i].y);
+          if (i === start) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
+        }
+        ctx.stroke();
+      }
+    }
+
+    if (p.enableShadow) drawTrail2D(TRAIL_B, '244, 63, 94', p.showTrailB);
+    drawTrail2D(TRAIL_A, '56, 189, 248', p.showTrailA);
+
+    const kA = drv.kinA;
+    const kB = drv.kinB;
+    const oS = worldToScreen(0, 0);
+    const a1S = worldToScreen(kA.x1, kA.y1);
+    const a2S = worldToScreen(kA.x2, kA.y2);
+
+    // LAYER 4a: Overlaid Shadow Pendulum B (Divergence Twin)
+    if (p.enableShadow) {
+      const b1S = worldToScreen(kB.x1, kB.y1);
+      const b2S = worldToScreen(kB.x2, kB.y2);
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(oS.sx, oS.sy); ctx.lineTo(b1S.sx, b1S.sy); ctx.lineTo(b2S.sx, b2S.sy); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const rB1 = clamp(6 + 3.2 * Math.cbrt(p.m1), 7, 15);
+      const rB2 = clamp(6 + 3.2 * Math.cbrt(p.m2), 7, 15);
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.45)';
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(b1S.sx, b1S.sy, rB1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(b2S.sx, b2S.sy, rB2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Separation chord between Bob 2A and Bob 2B when diverged
+      const sepPx = Math.hypot(b2S.sx - a2S.sx, b2S.sy - a2S.sy);
+      if (sepPx > 14) {
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.48)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(a2S.sx, a2S.sy); ctx.lineTo(b2S.sx, b2S.sy); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    // LAYER 4b: Primary Weighted Brass Double Pendulum A
+    function drawBrassRod(pStart, pEnd, thickness) {
+      const grad = ctx.createLinearGradient(pStart.sx, pStart.sy, pEnd.sx, pEnd.sy);
+      grad.addColorStop(0, '#c79b3b');
+      grad.addColorStop(0.5, '#f0ce74');
+      grad.addColorStop(1, '#a67e28');
+      ctx.save();
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = thickness;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(pStart.sx, pStart.sy); ctx.lineTo(pEnd.sx, pEnd.sy); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 251, 235, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(pStart.sx, pStart.sy); ctx.lineTo(pEnd.sx, pEnd.sy); ctx.stroke();
+      ctx.restore();
+    }
+
+    drawBrassRod(oS, a1S, 7.5);
+    drawBrassRod(a1S, a2S, 6.5);
+
+    // Top Pivot Bearing
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(oS.sx, oS.sy, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Shaded Brass Bobs
+    function drawBrassBob(pt, mass, isLower) {
+      const rad = clamp(8 + 4.2 * Math.cbrt(mass), 9, 19);
+      const grad = ctx.createRadialGradient(pt.sx - rad * 0.3, pt.sy - rad * 0.3, 1.5, pt.sx, pt.sy, rad);
+      grad.addColorStop(0, '#fef08a');
+      grad.addColorStop(0.55, '#d4a640');
+      grad.addColorStop(1, '#7c5b15');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = isLower ? '#38bdf8' : '#e2e8f0';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(pt.sx, pt.sy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = isLower ? '#38bdf8' : '#0f172a';
+      ctx.beginPath(); ctx.arc(pt.sx, pt.sy, isLower ? 3.2 : 2.8, 0, Math.PI * 2); ctx.fill();
+    }
+
+    drawBrassBob(a1S, p.m1, false);
+    drawBrassBob(a2S, p.m2, true);
+
+    // LAYER 5: Angular Velocity Arcs & Bob Linear Velocity Vectors
+    if (p.showOmegaArcs) {
+      drawAngularVelocityArc(ctx, oS.sx, oS.sy, Math.min(46, p.L1 * scale * 0.42), state.a.th1, state.a.w1, '#a855f7', 'ω₁=' + fmt(state.a.w1, 1));
+      drawAngularVelocityArc(ctx, a1S.sx, a1S.sy, Math.min(38, p.L2 * scale * 0.42), state.a.th2, state.a.w2, '#c084fc', 'ω₂=' + fmt(state.a.w2, 1));
+    }
+
+    if (p.showVelVec) {
+      const vScale = 0.16 * scale;
+      draw2DArrow(ctx, a1S.sx, a1S.sy, a1S.sx + kA.vx1 * vScale, a1S.sy - kA.vy1 * vScale, '#10b981', 'v₁', 2.2);
+      draw2DArrow(ctx, a2S.sx, a2S.sy, a2S.sx + kA.vx2 * vScale, a2S.sy - kA.vy2 * vScale, '#34d399', 'v₂', 2.4);
+    }
+
+    // LAYER 6: Live Divergence & Angle Callout Strip at Bottom of Plot
+    const divTxt = p.enableShadow
+      ? ('Divergence δθ = ' + fmt(drv.divDeg, 2) + '°  |  θ₁ = ' + fmt(drv.th1Deg, 1) + '°  |  θ₂ = ' + fmt(drv.th2Deg, 1) + '°')
+      : ('θ₁ = ' + fmt(drv.th1Deg, 1) + '°  |  θ₂ = ' + fmt(drv.th2Deg, 1) + '°  |  L₁ = ' + fmt(p.L1, 2) + ' m  |  L₂ = ' + fmt(p.L2, 2) + ' m');
+    draw2DPillLabel(ctx, divTxt, cx, h - 18, p.enableShadow && drv.divDeg > 10 ? '#f43f5e' : '#38bdf8', '#f4f4f5');
+  }
+
+  // =========================================================================
+  // 6. CHART.JS 4.6.3 4-GRAPH LINEAR-AXIS MODULE
+  // =========================================================================
+  const charts = { phase: null, energy: null, divergence: null, angles: null };
+
+  function makeChartOptions(xLabel, yLabel) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      parsing: false,
+      plugins: {
+        legend: {
+          display: true,
+          labels: {
+            color: '#a1a1aa',
+            boxWidth: 9,
+            boxHeight: 9,
+            padding: 16,
+            usePointStyle: true,
+            font: { family: 'Inter, sans-serif', size: 11 }
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(9, 11, 17, 0.94)',
+          borderColor: 'rgba(255, 255, 255, 0.12)',
+          borderWidth: 1,
+          padding: 10,
+          titleColor: '#f4f4f5',
+          bodyColor: '#cbd5e1',
+          titleFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          bodyFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          callbacks: {
+            label: (ctx) => ctx.dataset.label + ': (' + fmt(ctx.parsed.x, 2) + ', ' + fmt(ctx.parsed.y, 2) + ')'
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          title: { display: true, text: xLabel, color: '#71717a', padding: { top: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 6, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        },
+        y: {
+          type: 'linear',
+          title: { display: true, text: yLabel, color: '#71717a', padding: { bottom: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 5, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        }
+      }
+    };
+  }
+
+  function initCharts() {
+    charts.phase = new Chart(document.getElementById('chart-phase'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Primary A (θ₂, ω₂)', data: [], showLine: true, pointRadius: 1.2, borderColor: '#38bdf8', backgroundColor: '#38bdf8', borderWidth: 1.8 },
+          { label: 'Shadow B (θ₂, ω₂)', data: [], showLine: true, pointRadius: 0, borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 1.4, borderDash: [4, 3] }
+        ]
+      },
+      options: makeChartOptions('Lower Angle θ₂ (rad)', 'Angular Velocity ω₂ (rad/s)')
+    });
+
+    charts.energy = new Chart(document.getElementById('chart-energy'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Kinetic Energy K (J)', data: [], showLine: true, pointRadius: 0, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 1.8 },
+          { label: 'Potential Energy U (J)', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 1.8 },
+          { label: 'Total Energy E (J)', data: [], showLine: true, pointRadius: 0, borderColor: '#e4e4e7', backgroundColor: '#e4e4e7', borderWidth: 1.6, borderDash: [5, 4] }
+        ]
+      },
+      options: makeChartOptions('Time t (s)', 'Energy (J)')
+    });
+
+    charts.divergence = new Chart(document.getElementById('chart-divergence'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Total Divergence δθ (°)', data: [], showLine: true, pointRadius: 0, borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 2 },
+          { label: 'Lower Bob |Δθ₂| (°)', data: [], showLine: true, pointRadius: 0, borderColor: '#a855f7', backgroundColor: '#a855f7', borderWidth: 1.6, borderDash: [4, 3] }
+        ]
+      },
+      options: makeChartOptions('Time t (s)', 'Angular Separation (°)')
+    });
+
+    charts.angles = new Chart(document.getElementById('chart-angles'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Upper Angle θ₁ (°)', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 1.8 },
+          { label: 'Lower Angle θ₂ (°)', data: [], showLine: true, pointRadius: 0, borderColor: '#38bdf8', backgroundColor: '#38bdf8', borderWidth: 1.8 }
+        ]
+      },
+      options: makeChartOptions('Time t (s)', 'Angle (°)')
+    });
+  }
+
+  function pushHistoryPoint(st, drv) {
+    HISTORY.push({
+      t: st.t,
+      th1: st.a.th1,
+      th2: st.a.th2,
+      w1: st.a.w1,
+      w2: st.a.w2,
+      th2B: st.b.th2,
+      w2B: st.b.w2,
+      th1Deg: drv.th1Deg,
+      th2Deg: drv.th2Deg,
+      KE: drv.kinA.KE,
+      PE: drv.kinA.PE,
+      E: drv.kinA.E,
+      divDeg: drv.divDeg,
+      d2Deg: drv.d2Deg
+    });
+    if (HISTORY.length > MAX_HISTORY) HISTORY.shift();
+  }
+
+  function updateCharts() {
+    if (!charts.phase) return;
+
+    const phA = [], phB = [];
+    const keD = [], peD = [], etD = [];
+    const divD = [], d2D = [];
+    const a1D = [], a2D = [];
+
+    for (let i = 0; i < HISTORY.length; i++) {
+      const h = HISTORY[i];
+      phA.push({ x: h.th2, y: h.w2 });
+      if (PARAMS.enableShadow) phB.push({ x: h.th2B, y: h.w2B });
+      keD.push({ x: h.t, y: h.KE });
+      peD.push({ x: h.t, y: h.PE });
+      etD.push({ x: h.t, y: h.E });
+      divD.push({ x: h.t, y: h.divDeg });
+      d2D.push({ x: h.t, y: h.d2Deg });
+      a1D.push({ x: h.t, y: h.th1Deg });
+      a2D.push({ x: h.t, y: h.th2Deg });
+    }
+
+    charts.phase.data.datasets[0].data = phA;
+    charts.phase.data.datasets[1].data = phB;
+    charts.phase.update('none');
+
+    charts.energy.data.datasets[0].data = keD;
+    charts.energy.data.datasets[1].data = peD;
+    charts.energy.data.datasets[2].data = etD;
+    charts.energy.update('none');
+
+    charts.divergence.data.datasets[0].data = divD;
+    charts.divergence.data.datasets[1].data = d2D;
+    charts.divergence.update('none');
+
+    charts.angles.data.datasets[0].data = a1D;
+    charts.angles.data.datasets[1].data = a2D;
+    charts.angles.update('none');
+  }
+
+  function clearCharts() {
+    HISTORY = [];
+    updateCharts();
+  }
+
+  // =========================================================================
+  // 7. UI, TELEMETRY, SUMMARY CARDS, COMPARISON TABLE, KATEX, EXPORT
+  // =========================================================================
+  const SLIDER_GROUPS = [
+    {
+      title: 'Pendulum Geometry',
+      items: [
+        { key: 'L1', labelHtml: 'Upper Length L<sub>1</sub>', min: 0.5, max: 1.6, step: 0.05, unit: 'm', dec: 2, resetOnChange: true },
+        { key: 'L2', labelHtml: 'Lower Length L<sub>2</sub>', min: 0.5, max: 1.6, step: 0.05, unit: 'm', dec: 2, resetOnChange: true },
+        { key: 'm1', labelHtml: 'Upper Mass m<sub>1</sub>', min: 0.2, max: 4.0, step: 0.1, unit: 'kg', dec: 1, resetOnChange: true },
+        { key: 'm2', labelHtml: 'Lower Mass m<sub>2</sub>', min: 0.2, max: 4.0, step: 0.1, unit: 'kg', dec: 1, resetOnChange: true },
+        { key: 'g', labelHtml: 'Gravity g', min: 1.6, max: 24.8, step: 0.1, unit: 'm/s²', dec: 2, resetOnChange: false }
+      ]
+    },
+    {
+      title: 'Initial Conditions',
+      items: [
+        { key: 'theta1Deg', labelHtml: 'Upper Angle θ<sub>1,0</sub>', min: -180, max: 180, step: 1, unit: '°', dec: 1, resetOnChange: true },
+        { key: 'theta2Deg', labelHtml: 'Lower Angle θ<sub>2,0</sub>', min: -180, max: 180, step: 1, unit: '°', dec: 1, resetOnChange: true },
+        { key: 'omega1', labelHtml: 'Initial ω<sub>1,0</sub>', min: -8, max: 8, step: 0.2, unit: 'rad/s', dec: 1, resetOnChange: true },
+        { key: 'omega2', labelHtml: 'Initial ω<sub>2,0</sub>', min: -8, max: 8, step: 0.2, unit: 'rad/s', dec: 1, resetOnChange: true }
+      ]
+    },
+    {
+      title: 'Chaos & Dissipation',
+      items: [
+        { key: 'deltaDeg', labelHtml: 'Shadow Offset δθ<sub>0</sub>', min: 0.001, max: 1.0, step: 0.001, unit: '°', dec: 3, resetOnChange: true },
+        { key: 'damping', labelHtml: 'Bearing Friction b', min: 0, max: 0.6, step: 0.02, unit: 'N·m·s', dec: 2, resetOnChange: false },
+        { key: 'airDrag', labelHtml: 'Air Drag c<sub>d</sub>', min: 0, max: 0.3, step: 0.01, unit: 'kg/m', dec: 2, resetOnChange: false }
+      ]
+    }
+  ];
+
+  const ALL_SLIDER_SPECS = SLIDER_GROUPS.flatMap((g) => g.items);
+
+  const TOGGLE_GROUPS = [
+    {
+      title: 'Physics Model',
+      items: [
+        { key: 'enableShadow', label: 'Dual-Pendulum Shadow (+δθ₀)', dotClass: 'bg-rose-400' },
+        { key: 'enableDamping', label: 'Bearing Viscous Friction', dotClass: '' },
+        { key: 'enableAirDrag', label: 'Quadratic Air Resistance', dotClass: '' }
+      ]
+    },
+    {
+      title: 'Visual Overlays',
+      items: [
+        { key: 'showTrailA', label: 'Primary Motion Trail', dotClass: 'bg-sky-400' },
+        { key: 'showTrailB', label: 'Shadow Motion Trail', dotClass: 'bg-rose-400' },
+        { key: 'showVelVec', label: 'Bob Velocity Vectors', dotClass: 'bg-emerald-400' },
+        { key: 'showOmegaArcs', label: '2D Angular Velocity Arcs', dotClass: 'bg-violet-400' }
+      ]
+    }
+  ];
+
+  const ALL_TOGGLE_SPECS = TOGGLE_GROUPS.flatMap((g) => g.items);
+
+  const sliderEls = {};
+  const toggleEls = {};
+
+  function buildSidebarControls() {
+    const presetGrid = document.getElementById('preset-grid');
+    presetGrid.innerHTML = '';
+    PRESETS.forEach((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.presetId = preset.id;
+      btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      btn.innerHTML = '<span class="text-xs font-semibold text-zinc-100 leading-snug">' + preset.name + '</span>'
+        + '<span class="mt-0.5 text-[11px] text-zinc-400 leading-snug">' + preset.shortDesc + '</span>';
+      btn.addEventListener('click', () => applyPreset(preset));
+      presetGrid.appendChild(btn);
+    });
+
+    const sliderBox = document.getElementById('slider-container');
+    sliderBox.innerHTML = '';
+    SLIDER_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-3.5' : 'flex flex-col gap-3.5';
+
+      const heading = document.createElement('div');
+      heading.className = 'text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('div');
+        row.className = 'flex flex-col gap-2';
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2 text-xs';
+        const lbl = document.createElement('label');
+        lbl.htmlFor = 'slider-' + spec.key;
+        lbl.className = 'text-zinc-200 font-medium';
+        lbl.innerHTML = spec.labelHtml;
+
+        const pill = document.createElement('span');
+        pill.id = 'val-' + spec.key;
+        pill.className = 'font-mono text-xs tabular-nums text-sky-300';
+        pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+
+        top.appendChild(lbl);
+        top.appendChild(pill);
+
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.id = 'slider-' + spec.key;
+        inp.className = 'sim-slider';
+        inp.min = String(spec.min);
+        inp.max = String(spec.max);
+        inp.step = String(spec.step);
+        inp.value = String(PARAMS[spec.key]);
+        updateSliderTrack(inp);
+
+        inp.addEventListener('input', () => {
+          PARAMS[spec.key] = Number(inp.value);
+          pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+          updateSliderTrack(inp);
+          activePresetName = 'Custom';
+          updatePresetHighlight();
+          if (spec.resetOnChange) {
+            resetSimulation(true);
+          } else {
+            updateReadoutsAndViews();
+          }
+        });
+
+        row.appendChild(top);
+        row.appendChild(inp);
+        wrap.appendChild(row);
+        sliderEls[spec.key] = { inp, pill, spec };
+      });
+
+      sliderBox.appendChild(wrap);
+    });
+
+    const toggleBox = document.getElementById('toggle-container');
+    toggleBox.innerHTML = '';
+    TOGGLE_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-2' : 'flex flex-col gap-2';
+
+      const heading = document.createElement('div');
+      heading.className = 'mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'flex w-full items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-zinc-950/50 px-3 py-2.5 text-left transition-colors hover:bg-zinc-800/60';
+
+        const left = document.createElement('span');
+        left.className = 'flex items-center gap-2.5 min-w-0 text-xs font-medium text-zinc-200';
+        if (spec.dotClass) {
+          const dot = document.createElement('span');
+          dot.className = 'h-2 w-2 shrink-0 rounded-full ' + spec.dotClass;
+          left.appendChild(dot);
+        }
+        const txt = document.createElement('span');
+        txt.className = 'truncate';
+        txt.textContent = spec.label;
+        left.appendChild(txt);
+
+        const track = document.createElement('span');
+        track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+        const knob = document.createElement('span');
+        knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+        track.appendChild(knob);
+
+        row.appendChild(left);
+        row.appendChild(track);
+        row.addEventListener('click', () => {
+          PARAMS[spec.key] = !PARAMS[spec.key];
+          syncToggleVisual(spec.key);
+          updateReadoutsAndViews();
+          updateCharts();
+        });
+
+        wrap.appendChild(row);
+        toggleEls[spec.key] = { track, knob };
+        syncToggleVisual(spec.key);
+      });
+
+      toggleBox.appendChild(wrap);
+    });
+  }
+
+  function syncToggleVisual(key) {
+    const el = toggleEls[key];
+    if (!el) return;
+    const on = Boolean(PARAMS[key]);
+    if (on) {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-sky-500';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-4';
+    } else {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+    }
+  }
+
+  function syncAllControlsFromParams() {
+    ALL_SLIDER_SPECS.forEach((spec) => {
+      const ref = sliderEls[spec.key];
+      if (!ref) return;
+      ref.inp.value = String(PARAMS[spec.key]);
+      ref.pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+      updateSliderTrack(ref.inp);
+    });
+    ALL_TOGGLE_SPECS.forEach((spec) => syncToggleVisual(spec.key));
+    updatePresetHighlight();
+  }
+
+  function updatePresetHighlight() {
+    document.getElementById('active-preset-badge').textContent = activePresetName;
+    const btns = document.querySelectorAll('#preset-grid button');
+    btns.forEach((btn) => {
+      const match = PRESETS.find((pr) => pr.id === btn.dataset.presetId);
+      const active = match && match.name === activePresetName;
+      if (active) {
+        btn.className = 'flex flex-col items-start rounded-xl border border-sky-400/50 bg-sky-500/15 px-3 py-2.5 text-left transition-colors';
+      } else {
+        btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      }
+    });
+  }
+
+  function applyPreset(preset) {
+    PARAMS = Object.assign({}, preset.params);
+    activePresetName = preset.name;
+    syncAllControlsFromParams();
+    resetSimulation(true);
+  }
+
+  function updateStatusUI() {
+    const pill = document.getElementById('status-pill');
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    const playIcon = document.getElementById('play-icon');
+    const playLabel = document.getElementById('play-label');
+
+    if (isRunning) {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+      text.textContent = 'Running';
+      playIcon.textContent = '❚❚';
+      playLabel.textContent = 'Pause';
+    } else {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+      text.textContent = 'Paused';
+      playIcon.textContent = '▶';
+      playLabel.textContent = 'Start';
+    }
+  }
+
+  function updateTelemetryAndCards(st, drv) {
+    document.getElementById('tel-t').textContent = fmt(st.t, 2) + ' s';
+    document.getElementById('tel-th1').textContent = fmt(drv.th1Deg, 1) + '°';
+    document.getElementById('tel-th2').textContent = fmt(drv.th2Deg, 1) + '°';
+    document.getElementById('tel-omega').textContent = fmt(st.a.w1, 2) + ' / ' + fmt(st.a.w2, 2) + ' rad/s';
+    document.getElementById('tel-ke').textContent = fmt(drv.kinA.KE, 2) + ' J';
+    document.getElementById('tel-pe').textContent = fmt(drv.kinA.PE, 2) + ' J';
+    document.getElementById('tel-etot').textContent = fmt(drv.kinA.E, 2) + ' J';
+    document.getElementById('tel-div').textContent = drv.divDeg < 1 ? fmt(drv.divDeg, 3) + '°' : fmt(drv.divDeg, 1) + '°';
+
+    // Summary Cards
+    document.getElementById('card-div').textContent = st.maxDivDeg < 1 ? fmt(st.maxDivDeg, 3) + '°' : fmt(st.maxDivDeg, 1) + '°';
+    document.getElementById('card-div-sub').textContent = 'Initial offset ' + fmt(PARAMS.deltaDeg, 3) + '° · Ratio ' + fmt(st.maxDivDeg / Math.max(1e-4, PARAMS.deltaDeg), 1) + '×';
+
+    document.getElementById('card-lyap').textContent = fmt(st.lyapEst, 2) + ' s⁻¹';
+    document.getElementById('card-lyap-sub').textContent = st.lyapLocked ? 'Locked at chaotic saturation' : (st.lyapEst > 0.25 ? 'Exponential divergence active' : 'Low-sensitivity / quasi-periodic');
+
+    const signE = drv.energyDriftPct >= 0 ? '+' : '';
+    document.getElementById('card-edrift').textContent = signE + fmt(drv.energyDriftPct, 4) + '%';
+    document.getElementById('card-edrift-sub').textContent = (PARAMS.enableDamping || PARAMS.enableAirDrag) ? 'Dissipative energy decay' : 'Hamiltonian RK4 conservation';
+
+    document.getElementById('card-flips').textContent = st.flips + (st.flips === 1 ? ' flip' : ' flips');
+    document.getElementById('card-flips-sub').textContent = 'Peak bob speed ' + fmt(st.maxV2, 2) + ' m/s';
+  }
+
+  function renderComparisonTable() {
+    const tbody = document.getElementById('comparison-tbody');
+    if (comparedRuns.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">No runs recorded yet. Click "Record Run" to snapshot the current experiment.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    comparedRuns.forEach((run, idx) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-white/[0.03] transition-colors';
+      tr.innerHTML = '<td class="px-4 py-3 text-zinc-500">' + (idx + 1) + '</td>'
+        + '<td class="px-4 py-3 font-sans font-medium text-sky-300">' + run.label + '</td>'
+        + '<td class="px-4 py-3">' + fmt(run.th1, 0) + '° / ' + fmt(run.th2, 0) + '°</td>'
+        + '<td class="px-4 py-3">' + fmt(run.m1, 1) + ' / ' + fmt(run.m2, 1) + '</td>'
+        + '<td class="px-4 py-3">' + fmt(run.L1, 2) + ' / ' + fmt(run.L2, 2) + '</td>'
+        + '<td class="px-4 py-3 text-emerald-300">' + fmt(run.E0, 2) + '</td>'
+        + '<td class="px-4 py-3 text-rose-300">' + fmt(run.maxDiv, 2) + '</td>'
+        + '<td class="px-4 py-3 text-violet-300">' + fmt(run.lyap, 2) + '</td>'
+        + '<td class="px-4 py-3 text-amber-300">' + run.flips + '</td>'
+        + '<td class="px-4 py-3">' + fmt(run.maxV2, 2) + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderEquations() {
+    if (typeof window.katex === 'undefined') return;
+    const eqs = [
+      { id: 'eq-1', tex: String.raw`\mathcal{L} = K - U, \qquad K = \frac{1}{2}(m_1+m_2)L_1^2\dot{\theta}_1^2 + \frac{1}{2}m_2 L_2^2\dot{\theta}_2^2 + m_2 L_1 L_2 \dot{\theta}_1\dot{\theta}_2\cos(\theta_1-\theta_2)` },
+      { id: 'eq-2', tex: String.raw`U(\theta_1,\theta_2) = (m_1+m_2)g L_1(1-\cos\theta_1) + m_2 g L_2(1-\cos\theta_2)` },
+      { id: 'eq-3', tex: String.raw`\begin{pmatrix}(m_1+m_2)L_1^2 & m_2 L_1 L_2\cos\Delta\\ m_2 L_1 L_2\cos\Delta & m_2 L_2^2\end{pmatrix}\begin{pmatrix}\ddot{\theta}_1\\ \ddot{\theta}_2\end{pmatrix} = \begin{pmatrix}R_1\\ R_2\end{pmatrix}, \quad \Delta = \theta_1-\theta_2` },
+      { id: 'eq-4', tex: String.raw`R_1 = -m_2 L_1 L_2\dot{\theta}_2^2\sin\Delta - (m_1+m_2)g L_1\sin\theta_1 + Q_1, \quad R_2 = m_2 L_1 L_2\dot{\theta}_1^2\sin\Delta - m_2 g L_2\sin\theta_2 + Q_2` },
+      { id: 'eq-5', tex: String.raw`\delta\theta(t) = \sqrt{(\theta_{1,B}-\theta_{1,A})^2 + (\theta_{2,B}-\theta_{2,A})^2} \sim \delta\theta_0\,e^{\lambda t}, \qquad \lambda_{\mathrm{FTLE}} = \frac{1}{t}\ln\frac{\|\delta\vec{\Phi}(t)\|}{\|\delta\vec{\Phi}(0)\|}` },
+      { id: 'eq-6', tex: String.raw`\vec{r}_2 = \left(L_1\sin\theta_1 + L_2\sin\theta_2,\; -L_1\cos\theta_1 - L_2\cos\theta_2\right), \qquad \omega_{\pm}^2 = \frac{g}{L}\left(2 \pm \sqrt{2}\right)` }
+    ];
+    eqs.forEach(({ id, tex }) => {
+      const el = document.getElementById(id);
+      if (el) katex.render(tex, el, { displayMode: true, throwOnError: false });
+    });
+  }
+
+  function exportPNG() {
+    let dataUrl = '';
+    if (viewMode === '3d' && scene3D.initialized) {
+      scene3D.renderer.render(scene3D.scene, scene3D.camera);
+      dataUrl = scene3D.renderer.domElement.toDataURL('image/png');
+    } else if (canvas2D.el) {
+      dataUrl = canvas2D.el.toDataURL('image/png');
+    }
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'double_pendulum_' + viewMode + '.png';
+    a.click();
+  }
+
+  function exportCSV() {
+    const rows = ['t_s,theta1_rad,theta2_rad,omega1_rads,omega2_rads,theta1_deg,theta2_deg,KE_J,PE_J,Etotal_J,divergence_deg,dtheta2_deg'];
+    HISTORY.forEach((h) => {
+      rows.push([
+        fmt(h.t, 4), fmt(h.th1, 5), fmt(h.th2, 5), fmt(h.w1, 5), fmt(h.w2, 5),
+        fmt(h.th1Deg, 3), fmt(h.th2Deg, 3), fmt(h.KE, 4), fmt(h.PE, 4), fmt(h.E, 4),
+        fmt(h.divDeg, 4), fmt(h.d2Deg, 4)
+      ].join(','));
+    });
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'double_pendulum_telemetry.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ params: PARAMS, preset: activePresetName }));
+      flashFeedback('Setup saved to browser storage');
+    } catch (_) {
+      flashFeedback('Storage unavailable');
+    }
+  }
+
+  function restoreDefaults() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    applyPreset(PRESETS[0]);
+    flashFeedback('Restored default parameters');
+  }
+
+  function loadSavedSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.params) {
+        PARAMS = Object.assign({}, DEFAULT_PARAMS, parsed.params);
+        activePresetName = parsed.preset || 'Custom';
+      }
+    } catch (_) {}
+  }
+
+  function flashFeedback(msg) {
+    const el = document.getElementById('settings-feedback');
+    if (!el) return;
+    el.textContent = msg;
+    setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 2400);
+  }
+
+  function updateSpeedPillUI() {
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      const sp = Number(btn.dataset.speed);
+      if (Math.abs(sp - playbackSpeed) < 0.01) {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  function updateCamPillUI() {
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      if (btn.dataset.cam === currentCamPreset) {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  // =========================================================================
+  // 8. BOOTSTRAP, VIEW MODE SWITCHING, RESIZE OBSERVER & MAIN rAF LOOP
+  // =========================================================================
+  function resetSimulation(keepRunning = true) {
+    STATE = createInitialState(PARAMS);
+    TRAIL_A = [];
+    TRAIL_B = [];
+    HISTORY = [];
+    accumulator = 0.0;
+    historyTimer = 0.0;
+    trailTimer = 0.0;
+    const drv = computeDerived(STATE, PARAMS);
+    pushTrailPoints(drv);
+    pushHistoryPoint(STATE, drv);
+    isRunning = keepRunning;
+    updateStatusUI();
+    updateTelemetryAndCards(STATE, drv);
+    updateCharts();
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function updateReadoutsAndViews() {
+    const drv = computeDerived(STATE, PARAMS);
+    updateTelemetryAndCards(STATE, drv);
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function resizeActiveView() {
+    if (viewMode === '3d') resize3D();
+    else {
+      resize2D();
+      render2D(STATE, computeDerived(STATE, PARAMS), PARAMS);
+    }
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode;
+    const v3 = document.getElementById('view-3d');
+    const v2 = document.getElementById('view-2d');
+    const b3 = document.getElementById('btn-mode-3d');
+    const b2 = document.getElementById('btn-mode-2d');
+
+    if (mode === '3d') {
+      v3.classList.remove('hidden');
+      v2.classList.add('hidden');
+      b3.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30';
+      b2.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent';
+    } else {
+      v3.classList.add('hidden');
+      v2.classList.remove('hidden');
+      b3.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent';
+      b2.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30';
+    }
+    resizeActiveView();
+    updateReadoutsAndViews();
+  }
+
+  function bindEvents() {
+    document.getElementById('btn-mode-3d').addEventListener('click', () => setViewMode('3d'));
+    document.getElementById('btn-mode-2d').addEventListener('click', () => setViewMode('2d'));
+
+    document.getElementById('btn-play-pause').addEventListener('click', () => {
+      isRunning = !isRunning;
+      updateStatusUI();
+    });
+
+    document.getElementById('btn-step').addEventListener('click', () => {
+      isRunning = false;
+      for (let i = 0; i < 10; i++) stepPhysics(STATE, PARAMS, SIM_CONF.FIXED_DT);
+      const drv = computeDerived(STATE, PARAMS);
+      pushTrailPoints(drv);
+      pushHistoryPoint(STATE, drv);
+      updateStatusUI();
+      updateTelemetryAndCards(STATE, drv);
+      updateCharts();
+      if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+      else render2D(STATE, drv, PARAMS);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => resetSimulation(false));
+    document.getElementById('btn-replay').addEventListener('click', () => resetSimulation(true));
+
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playbackSpeed = Number(btn.dataset.speed);
+        updateSpeedPillUI();
+      });
+    });
+
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+
+    document.getElementById('btn-autofollow').addEventListener('click', (e) => {
+      autoFollow = !autoFollow;
+      e.currentTarget.textContent = 'Auto-Follow: ' + (autoFollow ? 'On' : 'Off');
+      if (autoFollow) {
+        e.currentTarget.className = 'rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 transition-colors';
+      } else {
+        e.currentTarget.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      }
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      autoFollow = false;
+      const afBtn = document.getElementById('btn-autofollow');
+      afBtn.textContent = 'Auto-Follow: Off';
+      afBtn.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      setCameraPreset('default');
+    });
+
+    document.getElementById('btn-export-png').addEventListener('click', exportPNG);
+    document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      const card = document.getElementById('viewport-card');
+      if (!document.fullscreenElement) {
+        if (card.requestFullscreen) card.requestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+    });
+
+    document.getElementById('btn-save-settings').addEventListener('click', saveSettings);
+    document.getElementById('btn-restore-defaults').addEventListener('click', restoreDefaults);
+
+    document.getElementById('btn-record-run').addEventListener('click', () => {
+      comparedRuns.push({
+        label: activePresetName,
+        th1: PARAMS.theta1Deg,
+        th2: PARAMS.theta2Deg,
+        m1: PARAMS.m1,
+        m2: PARAMS.m2,
+        L1: PARAMS.L1,
+        L2: PARAMS.L2,
+        E0: STATE.E0,
+        maxDiv: STATE.maxDivDeg,
+        lyap: STATE.lyapEst,
+        flips: STATE.flips,
+        maxV2: STATE.maxV2
+      });
+      renderComparisonTable();
+    });
+
+    document.getElementById('btn-clear-runs').addEventListener('click', () => {
+      comparedRuns = [];
+      renderComparisonTable();
+    });
+  }
+
+  let chartFrameCounter = 0;
+
+  function mainLoop(now) {
+    requestAnimationFrame(mainLoop);
+    const rawDt = Math.max(0, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    let stepped = false;
+    if (isRunning && !STATE.halted) {
+      accumulator += Math.min(rawDt, 0.05) * playbackSpeed;
+      let subSteps = 0;
+      const maxSubSteps = 80;
+      while (accumulator >= SIM_CONF.FIXED_DT && subSteps < maxSubSteps && !STATE.halted) {
+        stepPhysics(STATE, PARAMS, SIM_CONF.FIXED_DT);
+        accumulator -= SIM_CONF.FIXED_DT;
+        trailTimer += SIM_CONF.FIXED_DT;
+        historyTimer += SIM_CONF.FIXED_DT;
+        subSteps++;
+        stepped = true;
+
+        if (trailTimer >= 0.008) {
+          trailTimer = 0;
+          pushTrailPoints(computeDerived(STATE, PARAMS));
+        }
+        if (historyTimer >= 0.025) {
+          historyTimer = 0;
+          pushHistoryPoint(STATE, computeDerived(STATE, PARAMS));
+        }
+      }
+    }
+
+    const drv = computeDerived(STATE, PARAMS);
+    if (stepped) {
+      updateTelemetryAndCards(STATE, drv);
+      chartFrameCounter++;
+      if (chartFrameCounter >= 3) {
+        chartFrameCounter = 0;
+        updateCharts();
+      }
+    }
+
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function bootstrap() {
+    loadSavedSettings();
+    buildSidebarControls();
+    syncAllControlsFromParams();
+    bindEvents();
+    init2D();
+    initCharts();
+    renderEquations();
+    renderComparisonTable();
+
+    const startWhenReady = () => {
+      if (typeof window.THREE === 'undefined') {
+        setTimeout(startWhenReady, 30);
+        return;
+      }
+      init3D();
+      resetSimulation(true);
+      resizeActiveView();
+
+      const stage = document.querySelector('.viewport-stage');
+      if (stage && typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => resizeActiveView());
+        ro.observe(stage);
+      }
+      window.addEventListener('resize', resizeActiveView);
+      document.addEventListener('fullscreenchange', () => setTimeout(resizeActiveView, 60));
+
+      lastFrameTime = performance.now();
+      requestAnimationFrame(mainLoop);
+    };
+    startWhenReady();
+  }
+
+  window.addEventListener('DOMContentLoaded', bootstrap);
+})();
+</script>
+</body>
+</html>

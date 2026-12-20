@@ -5,6 +5,9 @@ const crypto = require("crypto");
 
 const User = require("../models/User");
 const isAuthenticated = require("../middleware/auth");
+const {
+  seedDefaultSimulationsForUser,
+} = require("../utils/seedDefaultSimulations");
 
 const router = express.Router();
 
@@ -151,6 +154,12 @@ router.post("/register", async (req, res) => {
       email: normalizedEmail,
       password: hashedPassword,
     });
+
+    try {
+      await seedDefaultSimulationsForUser(user._id);
+    } catch (seedError) {
+      console.error("Failed to seed default simulations for new user:", seedError);
+    }
 
     const result = await issueTokens(user, res);
 

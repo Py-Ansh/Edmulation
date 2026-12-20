@@ -1,0 +1,2445 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <!-- Tailwind CSS v4 + Inter & JetBrains Mono -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/400.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/600.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.1/500.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" crossorigin="anonymous"></script>
+
+  <!-- Chart.js 4.6.3 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+
+  <!-- KaTeX 0.19.1 + mhchem -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/mhchem.min.js" crossorigin="anonymous"></script>
+
+  <!-- Three.js r187 + OrbitControls + RoomEnvironment -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE_NS from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    window.THREE = Object.assign({}, THREE_NS, { OrbitControls, RoomEnvironment });
+  </script>
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: 'Inter', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+  </style>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Archimedes' Principle Studio — Buoyancy & Hydrostatics Lab</title>
+
+  <style>
+    * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+    input[type="range"].sim-slider {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      border-radius: 9999px; outline: none; cursor: pointer;
+      background: linear-gradient(to right, #38bdf8 var(--pct, 50%), rgba(255, 255, 255, 0.12) var(--pct, 50%));
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+      border-radius: 9999px; background: #38bdf8; border: 2px solid #09090b;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0, 0, 0, 0.6);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+    }
+    input[type="range"].sim-slider::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 9999px; background: #38bdf8;
+      border: 2px solid #09090b; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+      transition: transform 0.12s ease;
+    }
+    .viewport-stage {
+      position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%;
+      height: clamp(360px, 60vh, 560px); min-height: 280px; overflow: hidden;
+    }
+    @media (max-width: 768px) { .viewport-stage { height: clamp(260px, 46vh, 380px); } }
+    .chart-wrap { position: relative; height: 256px; width: 100%; }
+  </style>
+</head>
+<body class="bg-[#050507] text-zinc-100 font-sans antialiased overflow-x-hidden selection:bg-sky-500/30">
+
+  <!-- Sticky Instrument Header -->
+  <header class="sticky top-0 z-40 min-h-16 border-b border-white/[0.07] bg-[#050507]/90 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-4 px-5 py-3 lg:px-8">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-cyan-400">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 15c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 4 0"></path>
+            <rect x="8" y="6" width="8" height="8" rx="1.5"></rect>
+            <line x1="12" y1="2" x2="12" y2="6"></line>
+            <path d="M5 20h14"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-3">
+            <h1 class="truncate text-base font-semibold tracking-tight text-zinc-50">
+              Archimedes' Principle Studio
+            </h1>
+            <span id="status-pill" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
+              <span id="status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              <span id="status-text">Running</span>
+            </span>
+          </div>
+          <p class="hidden truncate text-xs text-zinc-400 mt-0.5 sm:block">
+            Buoyancy, Coupled Fluid Displacement &amp; Hydrostatic Pressure Lab
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- 3D | 2D Segmented Toggle -->
+        <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" role="group" aria-label="Viewport Mode">
+          <button id="btn-mode-3d" type="button" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30">
+            3D Tank
+          </button>
+          <button id="btn-mode-2d" type="button" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent">
+            2D Hydrostatics
+          </button>
+        </div>
+
+        <div class="hidden h-5 w-px bg-white/[0.08] sm:block"></div>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-export-png" type="button" title="Download PNG Snapshot" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <path d="m21 15-5-5L5 21"></path>
+            </svg>
+            <span>PNG</span>
+          </button>
+
+          <button id="btn-export-csv" type="button" title="Download Hydrostatics CSV" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>CSV</span>
+          </button>
+
+          <button id="btn-fullscreen" type="button" title="Toggle Fullscreen" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span class="hidden sm:inline">Fullscreen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Spacious Workspace Grid -->
+  <main class="mx-auto grid max-w-[1720px] grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-8 lg:px-8 lg:py-8">
+
+    <!-- Left Sticky Controls Sidebar -->
+    <aside class="flex flex-col gap-5 lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto lg:pr-1.5">
+
+      <!-- Presets Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-3.5 flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Experiments</h2>
+          <span id="active-preset-badge" class="truncate max-w-[155px] rounded-full bg-sky-500/15 border border-sky-400/20 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">Wood in Water</span>
+        </div>
+        <div id="preset-grid" class="grid grid-cols-2 gap-2"></div>
+      </section>
+
+      <!-- Parameters Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Fluid &amp; Object</h2>
+          <span class="text-[11px] text-zinc-500">SI Units</span>
+        </div>
+        <div id="slider-container" class="flex flex-col gap-5"></div>
+      </section>
+
+      <!-- Hydrodynamics & Overlays Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <h2 class="mb-3.5 text-xs font-semibold uppercase tracking-widest text-zinc-400">Apparatus &amp; Forces</h2>
+        <div id="toggle-container" class="flex flex-col gap-5"></div>
+
+        <div class="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/[0.07] pt-4">
+          <button id="btn-save-settings" type="button" class="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/20">
+            Save Setup
+          </button>
+          <button id="btn-restore-defaults" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/70 px-3 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700/80 hover:text-white">
+            Reset All
+          </button>
+        </div>
+        <p id="settings-feedback" class="mt-2 min-h-[16px] text-center font-mono text-[11px] text-emerald-400"></p>
+      </section>
+    </aside>
+
+    <!-- Right Main Instrumentation Column -->
+    <div class="flex min-w-0 flex-col gap-6">
+
+      <!-- 1. Viewport Card (Unobstructed Stage + Unified Control Dock) -->
+      <section id="viewport-card" class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] overflow-hidden">
+        <!-- Strictly Unobstructed Canvas Stage -->
+        <div class="viewport-stage bg-[#070a10]">
+          <div id="view-3d" class="h-full w-full"></div>
+          <canvas id="view-2d" class="hidden h-full w-full block"></canvas>
+        </div>
+
+        <!-- Unified Control & Camera Dock -->
+        <div class="border-t border-white/[0.08] bg-zinc-950/80 px-5 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <!-- Playback Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-play-pause" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-sky-400">
+                <span id="play-icon">❚❚</span>
+                <span id="play-label">Pause</span>
+              </button>
+              <button id="btn-step" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Step
+              </button>
+              <button id="btn-reset" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Reset
+              </button>
+              <button id="btn-replay" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Replay
+              </button>
+
+              <!-- Speed Multiplier Pills -->
+              <div class="ml-1 inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="speed-pills">
+                <button type="button" data-speed="0.25" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.25×</button>
+                <button type="button" data-speed="0.5" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.5×</button>
+                <button type="button" data-speed="1" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors">1×</button>
+                <button type="button" data-speed="2" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">2×</button>
+                <button type="button" data-speed="4" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">4×</button>
+              </div>
+            </div>
+
+            <!-- 3D Camera Presets & Follow Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="cam-pills">
+                <button type="button" data-cam="default" class="rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors">Default</button>
+                <button type="button" data-cam="side" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Side</button>
+                <button type="button" data-cam="front" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Front</button>
+                <button type="button" data-cam="top" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Top</button>
+                <button type="button" data-cam="follow" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Follow</button>
+              </div>
+
+              <button id="btn-autofollow" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Auto-Follow: Off
+              </button>
+              <button id="btn-reset-cam" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Reset View
+              </button>
+            </div>
+          </div>
+
+          <!-- Spacious Vector Legend Strip -->
+          <div class="mt-3.5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.06] pt-3 text-xs text-zinc-400">
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-rose-400"></span>Weight F<sub>g</sub> (Down)</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>Buoyant Force F<sub>B</sub> (Up)</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Spring Tension / Floor Normal</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-cyan-400"></span>Hydrostatic Pressure &amp; Displacement</span>
+            <span class="ml-auto hidden font-mono text-[11px] text-zinc-500 xl:inline">Drag to orbit · Scroll to zoom</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Live Telemetry Strip (Spacious 8-Readout Instrument Panel) -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Live Hydrostatic Telemetry</h2>
+          <span class="font-mono text-[11px] text-zinc-500">Tank Cross-Section A = 0.25 m² · RK4 Solver</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-4">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Elapsed Time</div>
+            <div id="tel-t" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">0.00 s</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">True Weight F<sub>g</sub></div>
+            <div id="tel-fg" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-rose-300">0.00 N</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Buoyant Force F<sub>B</sub></div>
+            <div id="tel-fb" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-emerald-300">0.00 N</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Apparent Weight W<sub>app</sub></div>
+            <div id="tel-wapp" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-amber-300">0.00 N</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Displaced Volume V<sub>disp</sub></div>
+            <div id="tel-vdisp" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-cyan-300">0.00 L</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Submerged Fraction</div>
+            <div id="tel-sub" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-sky-300">0.0%</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Fluid Level Rise Δh</div>
+            <div id="tel-dh" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-violet-300">+0.00 cm</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Vertical Velocity v<sub>y</sub></div>
+            <div id="tel-vy" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">0.00 m/s</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Four Analytical Summary Metric Cards -->
+      <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Buoyancy Regime</span>
+            <span class="rounded-md bg-sky-500/10 border border-sky-400/20 px-2 py-0.5 font-mono text-[11px] text-sky-300">ρ<sub>o</sub> / ρ<sub>f</sub></span>
+          </div>
+          <div id="card-regime" class="mt-3 font-sans text-lg font-semibold text-zinc-50">Floating</div>
+          <div id="card-regime-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Specific gravity ratio 0.60</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Displaced Fluid Weight</span>
+            <span class="rounded-md bg-emerald-500/10 border border-emerald-400/20 px-2 py-0.5 font-mono text-[11px] text-emerald-300">W<sub>disp</sub></span>
+          </div>
+          <div id="card-wdisp" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0.00 N</div>
+          <div id="card-wdisp-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Equals upward buoyant force F<sub>B</sub></div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Net Pressure Difference</span>
+            <span class="rounded-md bg-cyan-500/10 border border-cyan-400/20 px-2 py-0.5 font-mono text-[11px] text-cyan-300">ΔP</span>
+          </div>
+          <div id="card-dp" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0.00 kPa</div>
+          <div id="card-dp-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Bottom minus top gauge pressure</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Object Mass &amp; Volume</span>
+            <span class="rounded-md bg-amber-500/10 border border-amber-400/20 px-2 py-0.5 font-mono text-[11px] text-amber-300">m / V</span>
+          </div>
+          <div id="card-mass" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0.00 kg</div>
+          <div id="card-mass-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Total volume V = 8.00 L</div>
+        </div>
+      </section>
+
+      <!-- 4. Four Synchronized Real-Time Linear-Axis Chart.js Graphs -->
+      <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Object Height &amp; Fluid Surface vs. Time</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Vertical bobbing trajectory y(t) and coupled waterline rise y<sub>w</sub>(t)</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">m vs s</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-height"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Force Balance vs. Time</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Gravity F<sub>g</sub>, Buoyant Force F<sub>B</sub>, and Apparent Weight W<sub>app</sub></p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">Newtons</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-forces"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Buoyant Force vs. Submerged Depth</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Exact F<sub>B</sub>(h<sub>sub</sub>) saturation curve (linear for cube, S-curve for sphere)</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">N vs cm</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-buoycurve"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Hydrostatic Gauge Pressure Profile</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Fluid pressure P(d) = ρ<sub>f</sub> g d with top &amp; bottom object face markers</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">kPa vs cm</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-pressure"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Comparison Mode Table -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Experimental Run Comparison</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Compare object/fluid densities, displaced volumes, apparent weights, and equilibrium states.</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button id="btn-record-run" type="button" class="rounded-xl border border-sky-400/30 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/25">
+              + Record Run
+            </button>
+            <button id="btn-clear-runs" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/80 px-3.5 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white">
+              Clear Runs
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-white/[0.06] bg-zinc-950/40">
+          <table class="w-full text-left font-mono text-xs">
+            <thead>
+              <tr class="border-b border-white/[0.08] bg-zinc-950/60 text-[11px] text-zinc-400">
+                <th class="px-4 py-3 font-medium">#</th>
+                <th class="px-4 py-3 font-sans font-medium">Experiment</th>
+                <th class="px-4 py-3 font-medium">ρ<sub>o</sub> / ρ<sub>f</sub> (kg/m³)</th>
+                <th class="px-4 py-3 font-sans font-medium">Shape</th>
+                <th class="px-4 py-3 font-medium">V<sub>disp</sub> (L)</th>
+                <th class="px-4 py-3 font-medium">Submerged</th>
+                <th class="px-4 py-3 font-medium">F<sub>g</sub> (N)</th>
+                <th class="px-4 py-3 font-medium">F<sub>B</sub> (N)</th>
+                <th class="px-4 py-3 font-medium">W<sub>app</sub> (N)</th>
+                <th class="px-4 py-3 font-sans font-medium">State</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-tbody" class="divide-y divide-white/[0.05] text-zinc-200">
+              <tr>
+                <td colspan="10" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">
+                  No runs recorded yet. Click "Record Run" to snapshot the current hydrostatic test.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. KaTeX Governing Equations Grid -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Governing Hydrostatics &amp; Buoyancy Equations</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Coupled fluid-displacement equilibrium paired with unsteady hydrodynamic drag and added-mass inertia.</p>
+          </div>
+          <span class="rounded-md bg-zinc-950/80 border border-white/[0.07] px-2.5 py-1 font-mono text-[11px] text-zinc-400">SI Units · kg · m · s · N · Pa</span>
+        </div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-emerald-300">1. Archimedes' Principle &amp; Apparent Weight</div>
+            <div id="eq-1" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-sky-300">2. Floating Equilibrium &amp; Submersion Fraction</div>
+            <div id="eq-2" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-amber-300">3. Equation of Motion with Drag &amp; Added Mass</div>
+            <div id="eq-3" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-cyan-300">4. Hydrostatic Pressure &amp; Force Integral</div>
+            <div id="eq-4" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-violet-300">5. Coupled Tank Fluid Level Rise</div>
+            <div id="eq-5" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-rose-300">6. Submerged Volume (Cube &amp; Spherical Cap)</div>
+            <div id="eq-6" class="text-zinc-100"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. HELPERS (Strict fmt / clamp / procedural textures / sprites / slider)
+  // =========================================================================
+  const fmt = (v, d = 2, fallback = '0.00') => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toFixed(d) : fallback;
+  };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+
+  function makeCanvasTexture(width, height, drawFn, repeatX = 1, repeatY = 1) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    drawFn(ctx, width, height);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeLabelSprite(initialText, options = {}) {
+    const w = options.width || 340;
+    const h = options.height || 66;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const redraw = (text, accent = options.accent || '#38bdf8') => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(8, 11, 18, 0.88)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      const r = 14;
+      ctx.beginPath();
+      ctx.moveTo(r, 4);
+      ctx.lineTo(w - r, 4);
+      ctx.quadraticCurveTo(w - 4, 4, w - 4, r);
+      ctx.lineTo(w - 4, h - r);
+      ctx.quadraticCurveTo(w - 4, h - 4, w - r, h - 4);
+      ctx.lineTo(r, h - 4);
+      ctx.quadraticCurveTo(4, h - 4, 4, h - r);
+      ctx.lineTo(4, r);
+      ctx.quadraticCurveTo(4, 4, r, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f4f4f5';
+      ctx.font = options.font || '600 22px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h / 2 + 1);
+      tex.needsUpdate = true;
+    };
+
+    redraw(initialText);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    const scaleX = options.scaleX || 1.65;
+    sprite.scale.set(scaleX, scaleX * (h / w), 1);
+    sprite.userData.redraw = redraw;
+    return sprite;
+  }
+
+  function updateSliderTrack(inputEl) {
+    const min = Number(inputEl.min);
+    const max = Number(inputEl.max);
+    const val = Number(inputEl.value);
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    inputEl.style.setProperty('--pct', pct + '%');
+  }
+
+  // =========================================================================
+  // 2. DEFAULT_PARAMS, PRESETS (8 Distinct Hydrostatic Regimes), PARAMS
+  // =========================================================================
+  const STORAGE_KEY = 'archimedes_principle_studio_v1';
+
+  const DEFAULT_PARAMS = {
+    rhoObj: 600,
+    rhoFluid: 1000,
+    objVolL: 12.0,
+    g: 9.81,
+    dropY: 0.72,
+    dragCd: 1.05,
+    hookHeight: 0.34,
+    isSphere: false,
+    suspendMode: false,
+    autoDip: false,
+    enableDrag: true,
+    enableAddedMass: true,
+    showForceVecs: true,
+    showPressureArrows: true
+  };
+
+  const PRESETS = [
+    {
+      id: 'wood_water',
+      name: 'Wood in Water',
+      shortDesc: '60% submerged equilibrium',
+      params: {
+        rhoObj: 600, rhoFluid: 1000, objVolL: 12.0, g: 9.81, dropY: 0.72,
+        dragCd: 1.05, hookHeight: 0.34,
+        isSphere: false, suspendMode: false, autoDip: false, enableDrag: true,
+        enableAddedMass: true, showForceVecs: true, showPressureArrows: true
+      }
+    },
+    {
+      id: 'iceberg_sea',
+      name: 'Ice in Seawater',
+      shortDesc: '89.5% submerged iceberg',
+      params: {
+        rhoObj: 917, rhoFluid: 1025, objVolL: 15.0, g: 9.81, dropY: 0.65,
+        dragCd: 1.05, hookHeight: 0.34,
+        isSphere: false, suspendMode: false, autoDip: false, enableDrag: true,
+        enableAddedMass: true, showForceVecs: true, showPressureArrows: true
+      }
+    },
+    {
+      id: 'aluminum_sink',
+      name: 'Aluminum Sinking',
+      shortDesc: 'Sinks cleanly to tank floor',
+      params: {
+        rhoObj: 2700, rhoFluid: 1000, objVolL: 10.0, g: 9.81, dropY: 0.74,
+        dragCd: 1.15, hookHeight: 0.34,
+        isSphere: false, suspendMode: false, autoDip: false, enableDrag: true,
+        enableAddedMass: true, showForceVecs: true, showPressureArrows: true
+      }
+    },
+    {
+      id: 'neutral_buoy',
+      name: 'Neutral Buoyancy',
+      shortDesc: 'Suspended mid-column',
+      params: {
+        rhoObj: 1000, rhoFluid: 1000, objVolL: 12.0, g: 9.81, dropY: 0.36,
+        dragCd: 1.25, hookHeight: 0.34,
+        isSphere: true, suspendMode: false, autoDip: false, enableDrag: true,
+        enableAddedMass: true, showForceVecs: true, showPressureArrows: true
+      }
+    },
+    {
+      id: 'iron_mercury',
+      name: 'Iron in Mercury',
+      shortDesc: 'Heavy iron floats in Hg',
+      params: {
+        rhoObj: 7870, rhoFluid: 13534, objVolL: 10.0, g: 9.81, dropY: 0.68,
+        dragCd: 1.10, hookHeight: 0.34,
+        isSphere: false, suspendMode: false, autoDip: false, enableDrag: true,
+        enableAddedMass: true, showForceVecs: true, showPressureArrows: true
+      }
+    },
+    {
+      id: 'cork_oil',
+      name: 'Cork in Oil',
+      shortDesc: 'Lightweight rapid bobbing',
+      params: {
+        rhoObj: 240, rhoFluid: 850, objVolL: 12.0, g: 9.81, dropY: 0.25,
+        dragCd: 0.85, hookHeight: 0.34,
+        isSphere: false, suspendMode: false, autoDip: false, enableDrag: true,
+        enableAddedMass: true, showForceVecs: true, showPressureArrows: true
+      }
+    },
+    {
+      id: 'spring_scale',
+      name: 'Spring Scale Dip',
+      shortDesc: 'Live W_app = W − F_B',
+      params: {
+        rhoObj: 2700, rhoFluid: 1000, objVolL: 10.0, g: 9.81, dropY: 0.78,
+        dragCd: 1.2, hookHeight: 0.78,
+        isSphere: false, suspendMode: true, autoDip: true, enableDrag: true,
+        enableAddedMass: true, showForceVecs: true, showPressureArrows: true
+      }
+    },
+    {
+      id: 'sphere_splash',
+      name: 'Sphere Buoy Drop',
+      shortDesc: 'Spherical-cap buoyancy',
+      params: {
+        rhoObj: 520, rhoFluid: 1000, objVolL: 16.0, g: 9.81, dropY: 0.82,
+        dragCd: 0.47, hookHeight: 0.34,
+        isSphere: true, suspendMode: false, autoDip: false, enableDrag: true,
+        enableAddedMass: true, showForceVecs: true, showPressureArrows: true
+      }
+    }
+  ];
+
+  let PARAMS = Object.assign({}, DEFAULT_PARAMS);
+  let activePresetName = PRESETS[0].name;
+
+  // =========================================================================
+  // 3. PURE HYDROSTATICS & HYDRODYNAMICS KERNEL (ZERO DOM / THREE CALLS)
+  // =========================================================================
+  const TANK = {
+    WIDTH_M: 0.50,
+    DEPTH_M: 0.50,
+    AREA_M2: 0.25,
+    HEIGHT_M: 0.90,
+    BASE_WATER_H: 0.48,
+    FIXED_DT: 0.0025
+  };
+
+  function getObjectDims(p) {
+    const volM3 = p.objVolL * 0.001;
+    if (!p.isSphere) {
+      const side = Math.cbrt(volM3);
+      return { volM3, halfH: side * 0.5, fullH: side, areaX: side * side, radius: side * 0.5 };
+    }
+    const radius = Math.cbrt((3.0 * volM3) / (4.0 * Math.PI));
+    return { volM3, halfH: radius, fullH: 2.0 * radius, areaX: Math.PI * radius * radius, radius };
+  }
+
+  function submergedVolumeForDepth(hSub, dims, isSphere) {
+    const h = clamp(hSub, 0.0, dims.fullH);
+    if (h <= 0.0) return 0.0;
+    if (h >= dims.fullH) return dims.volM3;
+    if (!isSphere) {
+      return dims.areaX * h;
+    }
+    const R = dims.radius;
+    return (Math.PI * h * h / 3.0) * (3.0 * R - h);
+  }
+
+  // Exact self-consistent solver for coupled tank waterline yW = h0 + V_sub(y, yW) / A_tank
+  function solveCoupledWaterline(yCenter, dims, p) {
+    let yW = TANK.BASE_WATER_H;
+    for (let iter = 0; iter < 6; iter++) {
+      const yBot = yCenter - dims.halfH;
+      const hSub = clamp(yW - yBot, 0.0, dims.fullH);
+      const vSub = submergedVolumeForDepth(hSub, dims, p.isSphere);
+      yW = Math.min(TANK.HEIGHT_M - 0.02, TANK.BASE_WATER_H + vSub / TANK.AREA_M2);
+    }
+    const yBot = yCenter - dims.halfH;
+    const hSub = clamp(yW - yBot, 0.0, dims.fullH);
+    const vSub = submergedVolumeForDepth(hSub, dims, p.isSphere);
+    return { yW, hSub, vSub };
+  }
+
+  function createInitialState(p) {
+    const dims = getObjectDims(p);
+    const yStart = p.suspendMode ? p.hookHeight : Math.max(dims.halfH, p.dropY);
+    const wl = solveCoupledWaterline(yStart, dims, p);
+    return {
+      y: yStart,
+      vy: 0.0,
+      yW: wl.yW,
+      t: 0.0,
+      hookY: p.hookHeight,
+      dipDir: -1,
+      rippleAmp: 0.0,
+      ripplePhase: 0.0,
+      wasSubmerged: wl.vSub > 1e-6,
+      halted: false
+    };
+  }
+
+  function evalAcceleration(y, vy, hookY, dims, p) {
+    const wl = solveCoupledWaterline(y, dims, p);
+    const m = p.rhoObj * dims.volM3;
+    const Fg = m * p.g;
+    const FB = p.rhoFluid * wl.vSub * p.g;
+    const subFrac = wl.vSub / Math.max(1e-9, dims.volM3);
+
+    // Hydrodynamic drag (quadratic + viscous linear) proportional to submerged fraction
+    let Fd = 0.0;
+    if (p.enableDrag && subFrac > 0.001) {
+      const quad = 0.5 * p.rhoFluid * p.dragCd * dims.areaX * Math.abs(vy) * vy;
+      const visc = 0.14 * p.rhoFluid * dims.fullH * vy;
+      Fd = -subFrac * (quad + visc);
+    } else if (p.enableDrag) {
+      Fd = -0.15 * vy;
+    }
+
+    // Spring-scale suspension mode (stiff damped dynamometer)
+    let Ftension = 0.0;
+    if (p.suspendMode) {
+      const kSpring = Math.max(2500, Fg * 120);
+      const cSpring = 2.0 * Math.sqrt(kSpring * m) * 0.85;
+      if (y < hookY) {
+        Ftension = kSpring * (hookY - y) - cSpring * vy;
+        if (Ftension < 0) Ftension = 0; // rope/hook only pulls upward
+      }
+    }
+
+    // Added-mass inertia (0.5 * displaced fluid mass accelerates with the body)
+    const mAdded = p.enableAddedMass ? 0.5 * p.rhoFluid * wl.vSub : 0.0;
+    const mEff = Math.max(1e-4, m + mAdded);
+    const ay = (FB + Fd + Ftension - Fg) / mEff;
+    return { ay, Fg, FB, Fd, Ftension, wl };
+  }
+
+  function stepPhysics(state, p, dt) {
+    const dims = getObjectDims(p);
+
+    // Optional motorized spring-scale dip sweep
+    if (p.suspendMode && p.autoDip) {
+      const speed = 0.14;
+      state.hookY += state.dipDir * speed * dt;
+      const loHook = dims.halfH + 0.08;
+      const hiHook = 0.80;
+      if (state.hookY <= loHook) { state.hookY = loHook; state.dipDir = 1; }
+      else if (state.hookY >= hiHook) { state.hookY = hiHook; state.dipDir = -1; }
+      p.hookHeight = state.hookY;
+    } else {
+      state.hookY = p.hookHeight;
+    }
+
+    // RK4 integration for y, vy
+    const k1 = evalAcceleration(state.y, state.vy, state.hookY, dims, p);
+    const k2 = evalAcceleration(state.y + 0.5 * dt * state.vy, state.vy + 0.5 * dt * k1.ay, state.hookY, dims, p);
+    const k3 = evalAcceleration(state.y + 0.5 * dt * (state.vy + 0.5 * dt * k1.ay), state.vy + 0.5 * dt * k2.ay, state.hookY, dims, p);
+    const k4 = evalAcceleration(state.y + dt * (state.vy + 0.5 * dt * k2.ay), state.vy + dt * k3.ay, state.hookY, dims, p);
+
+    const dy = (dt / 6.0) * (state.vy + 2 * (state.vy + 0.5 * dt * k1.ay) + 2 * (state.vy + 0.5 * dt * k2.ay) + (state.vy + dt * k3.ay));
+    const dvy = (dt / 6.0) * (k1.ay + 2 * k2.ay + 2 * k3.ay + k4.ay);
+
+    state.y += dy;
+    state.vy += dvy;
+
+    // Tank floor contact at y = dims.halfH
+    if (state.y < dims.halfH) {
+      state.y = dims.halfH;
+      if (state.vy < 0) state.vy = -state.vy * 0.15;
+      if (Math.abs(state.vy) < 0.008) state.vy = 0.0;
+    }
+    // Upper ceiling clamp
+    const yCeiling = TANK.HEIGHT_M + 0.18;
+    if (state.y > yCeiling) {
+      state.y = yCeiling;
+      if (state.vy > 0) state.vy = 0.0;
+    }
+
+    const wl = solveCoupledWaterline(state.y, dims, p);
+    state.yW = wl.yW;
+
+    // Splash ripple excitation on water entry
+    const nowSub = wl.vSub > 1e-6;
+    if (nowSub && !state.wasSubmerged) {
+      state.rippleAmp = clamp(Math.abs(state.vy) * 0.015, 0.004, 0.025);
+    }
+    state.wasSubmerged = nowSub;
+    state.ripplePhase += dt * 11.0;
+    state.rippleAmp *= Math.exp(-dt * 2.2);
+
+    state.t += dt;
+  }
+
+  function computeDerived(state, p) {
+    const dims = getObjectDims(p);
+    const res = evalAcceleration(state.y, state.vy, state.hookY, dims, p);
+    const wl = res.wl;
+    const m = p.rhoObj * dims.volM3;
+    const Fg = res.Fg;
+    const FB = res.FB;
+    const subPct = (wl.vSub / Math.max(1e-9, dims.volM3)) * 100.0;
+    const vDispL = wl.vSub * 1000.0;
+    const deltaHcm = (wl.yW - TANK.BASE_WATER_H) * 100.0;
+
+    // Floor normal force when resting on tank bottom
+    const onFloor = state.y <= dims.halfH + 1e-4 && !p.suspendMode;
+    const Fnormal = onFloor ? Math.max(0.0, Fg - FB) : 0.0;
+    const Wapp = p.suspendMode ? Math.max(0.0, Fg - FB) : (onFloor ? Fnormal : Math.max(0.0, Fg - FB));
+    const Fnet = FB + res.Fd + res.Ftension + Fnormal - Fg;
+
+    // Hydrostatic gauge pressures at object top & bottom faces
+    const depthTop = Math.max(0.0, wl.yW - (state.y + dims.halfH));
+    const depthBot = Math.max(0.0, wl.yW - (state.y - dims.halfH));
+    const pTopKPa = (p.rhoFluid * p.g * depthTop) / 1000.0;
+    const pBotKPa = (p.rhoFluid * p.g * depthBot) / 1000.0;
+    const dPKPa = pBotKPa - pTopKPa;
+
+    const ratio = p.rhoObj / Math.max(1, p.rhoFluid);
+    let regime = 'Floating';
+    if (Math.abs(ratio - 1.0) < 0.015) regime = 'Neutral Buoyancy';
+    else if (ratio > 1.0) regime = p.suspendMode ? 'Suspended (Sinker)' : 'Sinking';
+
+    return {
+      dims, m, Fg, FB, Fd: res.Fd, Ftension: res.Ftension, Fnormal, Fnet, Wapp,
+      yW: wl.yW, hSub: wl.hSub, vSub: wl.vSub, vDispL, subPct, deltaHcm,
+      depthTop, depthBot, pTopKPa, pBotKPa, dPKPa, ratio, regime, onFloor
+    };
+  }
+
+  // Runtime state & history
+  let STATE = createInitialState(PARAMS);
+  let HISTORY = [];
+  const MAX_HISTORY = 800;
+
+  let isRunning = true;
+  let playbackSpeed = 1.0;
+  let viewMode = '3d';
+  let autoFollow = false;
+  let currentCamPreset = 'default';
+  let accumulator = 0.0;
+  let historyTimer = 0.0;
+  let lastFrameTime = performance.now();
+  let comparedRuns = [];
+
+  // =========================================================================
+  // 4. THREE.JS r187 STUDIO 3D MODULE (Graduated Glass Tank + Dynamic Fluid)
+  // =========================================================================
+  const WORLD_SCALE = 5.4; // 1.0 m = 5.4 world units
+  const TANK_BASE_Y = 0.28;
+
+  const scene3D = {
+    initialized: false,
+    container: null,
+    renderer: null,
+    scene: null,
+    camera: null,
+    controls: null,
+    fluidMesh: null,
+    fluidCapMesh: null,
+    fluidMat: null,
+    objGroup: null,
+    objCubeMesh: null,
+    objSphereMesh: null,
+    objEyelet: null,
+    objMat: null,
+    gantryGroup: null,
+    springMesh: null,
+    hookHead: null,
+    arrowFg: null,
+    arrowFB: null,
+    arrowSupport: null,
+    waterlineRing: null,
+    fluidSprite: null,
+    objSprite: null,
+    lastSpriteUpdate: 0,
+    lastObjSig: ''
+  };
+
+  function getFluidColorHex(rhoF) {
+    if (rhoF > 8000) return { color: 0xcbd5e1, emissive: 0x334155, metalness: 0.85, roughness: 0.12, opacity: 0.92 }; // Mercury
+    if (rhoF < 920) return { color: 0xf59e0b, emissive: 0x78350f, metalness: 0.0, roughness: 0.14, opacity: 0.52 }; // Oil
+    if (rhoF > 1015) return { color: 0x0d9488, emissive: 0x115e59, metalness: 0.0, roughness: 0.1, opacity: 0.48 }; // Seawater
+    return { color: 0x38bdf8, emissive: 0x0369a1, metalness: 0.0, roughness: 0.08, opacity: 0.45 }; // Pure Water
+  }
+
+  function getObjectAppearance(rhoO) {
+    if (rhoO < 380) return { color: 0xd6b07c, roughness: 0.78, metalness: 0.02 }; // Cork
+    if (rhoO < 780) return { color: 0xb47b44, roughness: 0.68, metalness: 0.05 }; // Wood
+    if (rhoO < 980) return { color: 0xe0f2fe, roughness: 0.18, metalness: 0.08 }; // Ice
+    if (rhoO < 1800) return { color: 0x38bdf8, roughness: 0.35, metalness: 0.25 }; // Polymer / Buoy
+    if (rhoO < 4500) return { color: 0xcbd5e1, roughness: 0.24, metalness: 0.88 }; // Aluminum
+    return { color: 0x64748b, roughness: 0.32, metalness: 0.92 }; // Iron / Steel
+  }
+
+  function buildHelicalSpringGeo(height, radius = 0.075, turns = 9) {
+    const pts = [];
+    const segs = turns * 12;
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const ang = u * turns * Math.PI * 2;
+      const r = (i === 0 || i === segs) ? 0.0 : radius;
+      pts.push(new THREE.Vector3(Math.cos(ang) * r, -u * Math.max(0.15, height), Math.sin(ang) * r));
+    }
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), segs, 0.016, 8, false);
+  }
+
+  function init3D() {
+    if (scene3D.initialized || typeof window.THREE === 'undefined') return;
+    const container = document.getElementById('view-3d');
+    scene3D.container = container;
+
+    const w = Math.max(container.clientWidth, 320);
+    const h = Math.max(container.clientHeight, 280);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070a10);
+    scene.fog = new THREE.FogExp2(0x070a10, 0.016);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.78;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 120);
+    camera.position.set(5.4, 5.2, 6.8);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 24.0;
+    controls.target.set(0, 2.75, 0);
+    controls.update();
+
+    // 3-Point Studio Lighting
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f1420, 0.58);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.25);
+    keyLight.position.set(7.5, 13.5, 8.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1.5;
+    keyLight.shadow.camera.far = 34;
+    keyLight.shadow.camera.left = -7;
+    keyLight.shadow.camera.right = 7;
+    keyLight.shadow.camera.top = 8;
+    keyLight.shadow.camera.bottom = -6;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
+    rimLight.position.set(-8.5, 6.5, -9.0);
+    scene.add(rimLight);
+
+    // Procedural Textures (Bench Grid + Graduated Tank Volume Ruler)
+    const benchTex = makeCanvasTexture(512, 512, (ctx, cw, ch) => {
+      ctx.fillStyle = '#0d121c';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= cw; i += 32) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i <= cw; i += 128) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(3, 6, 12, 0.65)';
+      for (let y = 32; y < ch; y += 64) {
+        for (let x = 32; x < cw; x += 64) {
+          ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }, 10, 10);
+
+    const tankScaleTex = makeCanvasTexture(256, 1024, (ctx, cw, ch) => {
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.fillStyle = 'rgba(8, 12, 20, 0.45)';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.font = '600 22px JetBrains Mono, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      // 0 to 90 cm height => 0 to 225 L (since Area = 0.25 m^2 => 10 cm = 25 L)
+      for (let cm = 0; cm <= 90; cm += 2) {
+        const y = ch - 20 - (cm / 90) * (ch - 40);
+        const isMajor = cm % 10 === 0;
+        ctx.strokeStyle = isMajor ? '#38bdf8' : 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = isMajor ? 3 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(8, y);
+        ctx.lineTo(isMajor ? 62 : 36, y);
+        ctx.stroke();
+        if (isMajor && cm > 0 && cm < 90) {
+          const liters = Math.round(cm * 2.5);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillText(liters + ' L', 74, y);
+        }
+      }
+    }, 1, 1);
+
+    const bench = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 46),
+      new THREE.MeshStandardMaterial({ map: benchTex, roughness: 0.72, metalness: 0.18 })
+    );
+    bench.rotation.x = -Math.PI / 2;
+    bench.position.y = 0;
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // Shared Materials
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.42, metalness: 0.78 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xb8c4d4, roughness: 0.24, metalness: 0.9 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a640, roughness: 0.26, metalness: 0.88 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe, roughness: 0.06, metalness: 0.0,
+      transmission: 0.88, thickness: 0.35, ior: 1.5, clearcoat: 1.0,
+      transparent: true, opacity: 0.24, depthWrite: false
+    });
+
+    // 1. Graduated Borosilicate Immersion Tank (Exact Contact: Base on Y = 0)
+    const tankW = TANK.WIDTH_M * WORLD_SCALE; // 2.70
+    const tankD = TANK.DEPTH_M * WORLD_SCALE; // 2.70
+    const tankH = TANK.HEIGHT_M * WORLD_SCALE; // 4.86
+
+    const tankGroup = new THREE.Group();
+    const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(tankW + 0.56, TANK_BASE_Y, tankD + 0.56), darkMat);
+    baseSlab.position.set(0, TANK_BASE_Y / 2, 0);
+    baseSlab.castShadow = true;
+    baseSlab.receiveShadow = true;
+    tankGroup.add(baseSlab);
+
+    // 4 Corner Structural Stainless Frame Posts
+    const postGeo = new THREE.CylinderGeometry(0.055, 0.055, tankH + 0.08, 18);
+    const halfW = tankW / 2, halfD = tankD / 2;
+    [[-halfW, -halfD], [halfW, -halfD], [-halfW, halfD], [halfW, halfD]].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(postGeo, steelMat);
+      post.position.set(px, TANK_BASE_Y + tankH / 2, pz);
+      post.castShadow = true;
+      tankGroup.add(post);
+    });
+
+    // Top Machined Rim Frame
+    const rimThick = 0.08;
+    const topY = TANK_BASE_Y + tankH;
+    const rF = new THREE.Mesh(new THREE.BoxGeometry(tankW + 0.14, rimThick, 0.09), darkMat);
+    rF.position.set(0, topY, halfD);
+    const rB = new THREE.Mesh(new THREE.BoxGeometry(tankW + 0.14, rimThick, 0.09), darkMat);
+    rB.position.set(0, topY, -halfD);
+    const rL = new THREE.Mesh(new THREE.BoxGeometry(0.09, rimThick, tankD + 0.14), darkMat);
+    rL.position.set(-halfW, topY, 0);
+    const rR = new THREE.Mesh(new THREE.BoxGeometry(0.09, rimThick, tankD + 0.14), darkMat);
+    rR.position.set(halfW, topY, 0);
+    tankGroup.add(rF, rB, rL, rR);
+
+    // 4 Transparent Glass Tank Panes
+    const paneF = new THREE.Mesh(new THREE.PlaneGeometry(tankW, tankH), glassMat);
+    paneF.position.set(0, TANK_BASE_Y + tankH / 2, halfD);
+    const paneB = new THREE.Mesh(new THREE.PlaneGeometry(tankW, tankH), glassMat);
+    paneB.position.set(0, TANK_BASE_Y + tankH / 2, -halfD);
+    paneB.rotation.y = Math.PI;
+    const paneL = new THREE.Mesh(new THREE.PlaneGeometry(tankD, tankH), glassMat);
+    paneL.position.set(-halfW, TANK_BASE_Y + tankH / 2, 0);
+    paneL.rotation.y = -Math.PI / 2;
+    const paneR = new THREE.Mesh(new THREE.PlaneGeometry(tankD, tankH), glassMat);
+    paneR.position.set(halfW, TANK_BASE_Y + tankH / 2, 0);
+    paneR.rotation.y = Math.PI / 2;
+    tankGroup.add(paneF, paneB, paneL, paneR);
+
+    // Graduated Volume Scale Strip mounted flush on front-left glass edge
+    const scaleStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, tankH),
+      new THREE.MeshBasicMaterial({ map: tankScaleTex, transparent: true, depthWrite: false })
+    );
+    scaleStrip.position.set(-halfW + 0.38, TANK_BASE_Y + tankH / 2, halfD + 0.015);
+    tankGroup.add(scaleStrip);
+
+    // Baseline Waterline Reference Band (h0)
+    const h0Y = TANK_BASE_Y + TANK.BASE_WATER_H * WORLD_SCALE;
+    const baseLineGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(tankW + 0.03, 0.01, tankD + 0.03));
+    const baseLine = new THREE.LineSegments(baseLineGeo, new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.45 }));
+    baseLine.position.set(0, h0Y, 0);
+    tankGroup.add(baseLine);
+
+    scene.add(tankGroup);
+
+    // 2. Dynamic Translucent Fluid Body + Glowing Meniscus Waterline Ring
+    const fluidMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.25,
+      roughness: 0.08, metalness: 0.0, transmission: 0.62, thickness: 1.5, ior: 1.33,
+      transparent: true, opacity: 0.46, depthWrite: false
+    });
+    const fluidMesh = new THREE.Mesh(new THREE.BoxGeometry(tankW - 0.04, 1.0, tankD - 0.04), fluidMat);
+    scene.add(fluidMesh);
+
+    const fluidCapMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 0.35,
+      roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.55, side: THREE.DoubleSide
+    });
+    const fluidCapMesh = new THREE.Mesh(new THREE.PlaneGeometry(tankW - 0.04, tankD - 0.04), fluidCapMat);
+    fluidCapMesh.rotation.x = -Math.PI / 2;
+    scene.add(fluidCapMesh);
+
+    const waterlineRing = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(tankW + 0.02, 0.012, tankD + 0.02)),
+      new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+    );
+    scene.add(waterlineRing);
+
+    // 3. Test Specimen (Cube or Sphere + Brass Lifting Eyelet)
+    const objGroup = new THREE.Group();
+    const objMat = new THREE.MeshStandardMaterial({ color: 0xb47b44, roughness: 0.65, metalness: 0.08 });
+    const objCubeMesh = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 1.0), objMat);
+    objCubeMesh.castShadow = true;
+    objCubeMesh.receiveShadow = true;
+    objGroup.add(objCubeMesh);
+
+    const objSphereMesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 36, 36), objMat);
+    objSphereMesh.castShadow = true;
+    objSphereMesh.receiveShadow = true;
+    objSphereMesh.visible = false;
+    objGroup.add(objSphereMesh);
+
+    const objEyelet = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.022, 12, 24), brassMat);
+    objGroup.add(objEyelet);
+    scene.add(objGroup);
+
+    // 4. Overhead Spring-Scale Gantry (visible in Spring Scale mode)
+    const gantryGroup = new THREE.Group();
+    const gTopY = TANK_BASE_Y + tankH + 1.45;
+    [-halfW - 0.38, halfW + 0.38].forEach((gx) => {
+      const gPost = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, gTopY, 20), steelMat);
+      gPost.position.set(gx, gTopY / 2, 0);
+      gPost.castShadow = true;
+      gantryGroup.add(gPost);
+    });
+    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(tankW + 0.96, 0.14, 0.22), darkMat);
+    crossBeam.position.set(0, gTopY, 0);
+    crossBeam.castShadow = true;
+    gantryGroup.add(crossBeam);
+
+    const scaleHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.42, 24), darkMat);
+    scaleHousing.position.set(0, gTopY - 0.26, 0);
+    gantryGroup.add(scaleHousing);
+
+    const springMesh = new THREE.Mesh(buildHelicalSpringGeo(1.0), steelMat);
+    springMesh.position.set(0, gTopY - 0.45, 0);
+    gantryGroup.add(springMesh);
+
+    const hookHead = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.02, 10, 20, Math.PI * 1.45), brassMat);
+    gantryGroup.add(hookHead);
+    gantryGroup.visible = false;
+    scene.add(gantryGroup);
+
+    // 5. Dynamic Force Vector Arrows & Floating Sprites
+    const arrowFg = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(), 1.0, 0xf43f5e, 0.22, 0.12);
+    const arrowFB = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1.0, 0x10b981, 0.22, 0.12);
+    const arrowSupport = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 0.8, 0xf59e0b, 0.2, 0.11);
+    scene.add(arrowFg, arrowFB, arrowSupport);
+
+    const fluidSprite = makeLabelSprite('V_disp = 0.00 L', { width: 320, height: 60, scaleX: 1.5, accent: '#38bdf8' });
+    scene.add(fluidSprite);
+
+    const objSprite = makeLabelSprite('F_B = 0.0 N', { width: 320, height: 60, scaleX: 1.5, accent: '#10b981' });
+    scene.add(objSprite);
+
+    scene3D.renderer = renderer;
+    scene3D.scene = scene;
+    scene3D.camera = camera;
+    scene3D.controls = controls;
+    scene3D.fluidMesh = fluidMesh;
+    scene3D.fluidCapMesh = fluidCapMesh;
+    scene3D.fluidMat = fluidMat;
+    scene3D.objGroup = objGroup;
+    scene3D.objCubeMesh = objCubeMesh;
+    scene3D.objSphereMesh = objSphereMesh;
+    scene3D.objEyelet = objEyelet;
+    scene3D.objMat = objMat;
+    scene3D.gantryGroup = gantryGroup;
+    scene3D.springMesh = springMesh;
+    scene3D.hookHead = hookHead;
+    scene3D.arrowFg = arrowFg;
+    scene3D.arrowFB = arrowFB;
+    scene3D.arrowSupport = arrowSupport;
+    scene3D.waterlineRing = waterlineRing;
+    scene3D.fluidSprite = fluidSprite;
+    scene3D.objSprite = objSprite;
+    scene3D.initialized = true;
+  }
+
+  function updateForceArrow3D(ah, origin, dirY, magN, maxN, visible) {
+    if (!visible || magN < 0.05) {
+      ah.visible = false;
+      return;
+    }
+    ah.visible = true;
+    ah.position.copy(origin);
+    ah.setDirection(new THREE.Vector3(0, dirY >= 0 ? 1 : -1, 0));
+    const len = clamp((magN / Math.max(20, maxN)) * 1.9, 0.26, 2.2);
+    ah.setLength(len, Math.min(0.24, len * 0.34), Math.min(0.12, len * 0.18));
+  }
+
+  function sync3D(state, drv, p) {
+    if (!scene3D.initialized) return;
+
+    const dims = drv.dims;
+    const objSig = [p.isSphere, p.objVolL, p.rhoObj, p.rhoFluid].join('|');
+    if (objSig !== scene3D.lastObjSig) {
+      scene3D.lastObjSig = objSig;
+      const fullW = dims.fullH * WORLD_SCALE;
+      scene3D.objCubeMesh.visible = !p.isSphere;
+      scene3D.objSphereMesh.visible = p.isSphere;
+      scene3D.objCubeMesh.scale.set(fullW, fullW, fullW);
+      scene3D.objSphereMesh.scale.set(fullW, fullW, fullW);
+      scene3D.objEyelet.position.set(0, fullW * 0.5 + 0.05, 0);
+
+      const app = getObjectAppearance(p.rhoObj);
+      scene3D.objMat.color.setHex(app.color);
+      scene3D.objMat.roughness = app.roughness;
+      scene3D.objMat.metalness = app.metalness;
+
+      const fCol = getFluidColorHex(p.rhoFluid);
+      scene3D.fluidMat.color.setHex(fCol.color);
+      scene3D.fluidMat.emissive.setHex(fCol.emissive);
+      scene3D.fluidMat.metalness = fCol.metalness;
+      scene3D.fluidMat.roughness = fCol.roughness;
+      scene3D.fluidMat.opacity = fCol.opacity;
+      scene3D.fluidCapMesh.material.color.setHex(fCol.color);
+    }
+
+    // Dynamic fluid height with subtle damped splash ripple
+    const ripple = Math.sin(state.ripplePhase) * state.rippleAmp;
+    const fH = Math.max(0.1, (drv.yW + ripple) * WORLD_SCALE);
+    scene3D.fluidMesh.scale.set(1, fH, 1);
+    scene3D.fluidMesh.position.set(0, TANK_BASE_Y + fH / 2, 0);
+    scene3D.fluidCapMesh.position.set(0, TANK_BASE_Y + fH, 0);
+    scene3D.waterlineRing.position.set(0, TANK_BASE_Y + fH, 0);
+
+    // Position Test Object
+    const objWorldY = TANK_BASE_Y + state.y * WORLD_SCALE;
+    scene3D.objGroup.position.set(0, objWorldY, 0);
+
+    // Overhead Spring Scale Gantry & Live Stretched Coil
+    scene3D.gantryGroup.visible = p.suspendMode;
+    if (p.suspendMode) {
+      const gTopY = TANK_BASE_Y + TANK.HEIGHT_M * WORLD_SCALE + 1.45;
+      const springTopY = gTopY - 0.45;
+      const eyeletY = objWorldY + dims.halfH * WORLD_SCALE + 0.09;
+      const sLen = Math.max(0.25, springTopY - eyeletY);
+      scene3D.springMesh.scale.set(1, sLen, 1);
+      scene3D.hookHead.position.set(0, eyeletY + 0.04, 0);
+    }
+
+    // Force Vector Arrows
+    const refMaxN = Math.max(drv.Fg, drv.FB, 50);
+    const origin = new THREE.Vector3(0, objWorldY, 0);
+    const offsetL = new THREE.Vector3(-0.22, objWorldY, 0.15);
+    const offsetR = new THREE.Vector3(0.22, objWorldY, 0.15);
+    updateForceArrow3D(scene3D.arrowFg, offsetL, -1, drv.Fg, refMaxN, p.showForceVecs);
+    updateForceArrow3D(scene3D.arrowFB, offsetR, 1, drv.FB, refMaxN, p.showForceVecs);
+    const supportN = p.suspendMode ? drv.Ftension : drv.Fnormal;
+    updateForceArrow3D(scene3D.arrowSupport, origin, 1, supportN, refMaxN, p.showForceVecs && supportN > 0.2);
+
+    // Floating Sprite Readouts
+    const halfTankW = (TANK.WIDTH_M * WORLD_SCALE) * 0.5;
+    scene3D.fluidSprite.position.set(halfTankW + 1.05, TANK_BASE_Y + fH, 0);
+    scene3D.objSprite.position.set(-halfTankW - 1.05, objWorldY + 0.35, 0);
+    const now = performance.now();
+    if (now - scene3D.lastSpriteUpdate > 70) {
+      scene3D.lastSpriteUpdate = now;
+      scene3D.fluidSprite.userData.redraw('V_disp = ' + fmt(drv.vDispL, 2) + ' L', '#38bdf8');
+      scene3D.objSprite.userData.redraw('F_B = ' + fmt(drv.FB, 1) + ' N · ' + fmt(drv.subPct, 0) + '%', '#10b981');
+    }
+
+    if (autoFollow || currentCamPreset === 'follow') {
+      const targetPt = new THREE.Vector3(0, objWorldY, 0);
+      scene3D.controls.target.lerp(targetPt, 0.08);
+      if (currentCamPreset === 'follow') {
+        scene3D.camera.position.lerp(new THREE.Vector3(3.4, objWorldY + 1.2, 4.4), 0.05);
+      }
+    }
+
+    scene3D.controls.update();
+    scene3D.renderer.render(scene3D.scene, scene3D.camera);
+  }
+
+  function setCameraPreset(preset) {
+    currentCamPreset = preset;
+    if (!scene3D.initialized) return;
+    const tgt = new THREE.Vector3(0, 2.75, 0);
+    if (preset === 'default') {
+      scene3D.camera.position.set(5.4, 5.2, 6.8);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'side') {
+      scene3D.camera.position.set(8.4, 2.9, 0.04);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'front') {
+      scene3D.camera.position.set(0.04, 2.9, 8.6);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'top') {
+      scene3D.camera.position.set(0.04, 11.2, 0.6);
+      scene3D.controls.target.set(0, 2.2, 0);
+    } else if (preset === 'follow') {
+      const oy = TANK_BASE_Y + STATE.y * WORLD_SCALE;
+      scene3D.controls.target.set(0, oy, 0);
+      scene3D.camera.position.set(3.4, oy + 1.2, 4.4);
+    }
+    scene3D.controls.update();
+    updateCamPillUI();
+  }
+
+  function resize3D() {
+    if (!scene3D.initialized || !scene3D.container) return;
+    const w = scene3D.container.clientWidth;
+    const h = scene3D.container.clientHeight;
+    if (w < 10 || h < 10) return;
+    scene3D.camera.aspect = w / h;
+    scene3D.camera.updateProjectionMatrix();
+    scene3D.renderer.setSize(w, h);
+  }
+
+  // =========================================================================
+  // 5. SYNCED HIGH-DPI 2D HYDROSTATIC CROSS-SECTION CANVAS
+  // =========================================================================
+  const canvas2D = {
+    el: null,
+    ctx: null,
+    cssW: 800,
+    cssH: 460,
+    dpr: 1
+  };
+
+  function init2D() {
+    canvas2D.el = document.getElementById('view-2d');
+    canvas2D.ctx = canvas2D.el.getContext('2d');
+    resize2D();
+  }
+
+  function resize2D() {
+    if (!canvas2D.el) return;
+    const stage = canvas2D.el.parentElement;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w < 10 || h < 10) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas2D.cssW = w;
+    canvas2D.cssH = h;
+    canvas2D.dpr = dpr;
+    canvas2D.el.width = Math.round(w * dpr);
+    canvas2D.el.height = Math.round(h * dpr);
+  }
+
+  function draw2DPillLabel(ctx, text, x, y, borderCol, textCol = '#f4f4f5') {
+    ctx.save();
+    ctx.font = '600 10.5px JetBrains Mono, monospace';
+    const padX = 7;
+    const tw = ctx.measureText(text).width;
+    const bw = tw + padX * 2;
+    const bh = 20;
+    const rx = x - bw / 2;
+    const ry = y - bh / 2;
+    ctx.fillStyle = 'rgba(8, 11, 18, 0.9)';
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, bw, bh, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textCol;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  function draw2DArrow(ctx, x1, y1, x2, y2, color, label, lineWidth = 2.4) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 6) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(10, len * 0.36);
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.72, y2 - Math.sin(ang) * hl * 0.72);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.42), y2 - hl * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.42), y2 - hl * Math.sin(ang + 0.42));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    if (label) {
+      draw2DPillLabel(ctx, label, x2 + (dx >= 0 ? 18 : -18), y2 + (dy >= 0 ? 14 : -14), color);
+    }
+  }
+
+  function render2D(state, drv, p) {
+    if (!canvas2D.ctx) return;
+    const ctx = canvas2D.ctx;
+    const w = canvas2D.cssW;
+    const h = canvas2D.cssH;
+    const dpr = canvas2D.dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#080a0f';
+    ctx.fillRect(0, 0, w, h);
+
+    const padL = 62, padR = 40, padT = 44, padB = 42;
+    const plotW = Math.max(100, w - padL - padR);
+    const plotH = Math.max(100, h - padT - padB);
+
+    // Map tank coordinates: X in [-0.45, +0.45] m, Y in [0, 1.15] m
+    const scale = Math.min(plotW / 1.15, plotH / 1.15);
+    const cx = padL + plotW * 0.5;
+    const baseY = h - padB;
+    const worldToScreen = (wx, wy) => ({
+      sx: cx + wx * scale,
+      sy: baseY - wy * scale
+    });
+
+    // LAYER 1: Engineering Grid & Depth Axis (cm)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.055)';
+    ctx.lineWidth = 1;
+    for (let yCm = 0; yCm <= 110; yCm += 10) {
+      const pt = worldToScreen(0, yCm / 100);
+      if (pt.sy >= padT && pt.sy <= baseY) {
+        ctx.beginPath(); ctx.moveTo(padL, pt.sy); ctx.lineTo(w - padR, pt.sy); ctx.stroke();
+        ctx.fillStyle = '#71717a';
+        ctx.font = '500 10px JetBrains Mono, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(yCm + ' cm', padL - 8, pt.sy + 3);
+      }
+    }
+
+    ctx.fillStyle = '#f4f4f5';
+    ctx.font = '600 12px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('2D Hydrostatic Cross-Section — Buoyancy, Displacement & Depth Pressure Gradient', 20, 24);
+
+    // Tank walls
+    const tL = worldToScreen(-TANK.WIDTH_M / 2, TANK.HEIGHT_M);
+    const tR = worldToScreen(TANK.WIDTH_M / 2, 0);
+    const tankWpx = tR.sx - tL.sx;
+    const tankHpx = tR.sy - tL.sy;
+
+    // LAYER 2: Fluid Volume with Realistic Gradient
+    const wSurf = worldToScreen(0, drv.yW);
+    const fCol = getFluidColorHex(p.rhoFluid);
+    const hexStr = '#' + fCol.color.toString(16).padStart(6, '0');
+    const fGrad = ctx.createLinearGradient(0, wSurf.sy, 0, baseY);
+    fGrad.addColorStop(0, hexStr + '55');
+    fGrad.addColorStop(1, hexStr + 'aa');
+    ctx.fillStyle = fGrad;
+    ctx.fillRect(tL.sx, wSurf.sy, tankWpx, baseY - wSurf.sy);
+
+    // Baseline waterline (h0) dashed marker
+    const h0Pt = worldToScreen(0, TANK.BASE_WATER_H);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(tL.sx, h0Pt.sy); ctx.lineTo(tR.sx, h0Pt.sy); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Displaced waterline solid meniscus + Δh callout
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(tL.sx, wSurf.sy); ctx.lineTo(tR.sx, wSurf.sy); ctx.stroke();
+
+    if (drv.deltaHcm > 0.15) {
+      draw2DPillLabel(ctx, 'Δh = +' + fmt(drv.deltaHcm, 2) + ' cm (' + fmt(drv.vDispL, 2) + ' L)', tR.sx + 84, wSurf.sy, '#38bdf8', '#bae6fd');
+    } else {
+      draw2DPillLabel(ctx, 'Waterline h₀', tR.sx + 56, wSurf.sy, '#64748b');
+    }
+
+    // Hydrostatic Pressure Arrows along left tank wall (increasing linearly with depth)
+    if (p.showPressureArrows) {
+      const nP = 6;
+      for (let i = 1; i <= nP; i++) {
+        const depth = (i / nP) * drv.yW;
+        const py = worldToScreen(0, drv.yW - depth).sy;
+        const pLen = 10 + (i / nP) * 34;
+        draw2DArrow(ctx, tL.sx - pLen - 8, py, tL.sx - 4, py, 'rgba(34, 211, 238, 0.65)', null, 1.8);
+      }
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = '500 10px JetBrains Mono, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText('P = ρ g d', tL.sx - 12, wSurf.sy - 8);
+    }
+
+    // Tank Borosilicate Glass U-Frame
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(tL.sx, tL.sy);
+    ctx.lineTo(tL.sx, baseY);
+    ctx.lineTo(tR.sx, baseY);
+    ctx.lineTo(tR.sx, tL.sy);
+    ctx.stroke();
+
+    // LAYER 3: Shaded Object (Cube or Sphere) + Spring Scale Line
+    const dims = drv.dims;
+    const objCenter = worldToScreen(0, state.y);
+    const halfPx = dims.halfH * scale;
+    const app = getObjectAppearance(p.rhoObj);
+    const objHex = '#' + app.color.toString(16).padStart(6, '0');
+
+    if (p.suspendMode) {
+      const topHook = worldToScreen(0, TANK.HEIGHT_M + 0.14);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(topHook.sx, topHook.sy); ctx.lineTo(objCenter.sx, objCenter.sy - halfPx); ctx.stroke();
+      ctx.setLineDash([]);
+      draw2DPillLabel(ctx, 'Scale W_app=' + fmt(drv.Wapp, 1) + ' N', topHook.sx, topHook.sy - 10, '#f59e0b', '#fde68a');
+    }
+
+    ctx.save();
+    if (!p.isSphere) {
+      const grad = ctx.createLinearGradient(objCenter.sx - halfPx, objCenter.sy - halfPx, objCenter.sx + halfPx, objCenter.sy + halfPx);
+      grad.addColorStop(0, objHex);
+      grad.addColorStop(1, '#334155');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(objCenter.sx - halfPx, objCenter.sy - halfPx, halfPx * 2, halfPx * 2, 4);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      const grad = ctx.createRadialGradient(objCenter.sx - halfPx * 0.3, objCenter.sy - halfPx * 0.3, 3, objCenter.sx, objCenter.sy, halfPx);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.35, objHex);
+      grad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(objCenter.sx, objCenter.sy, halfPx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // LAYER 4: Force Vectors (Weight F_g, Buoyancy F_B, Support T/N)
+    if (p.showForceVecs) {
+      const maxF = Math.max(drv.Fg, drv.FB, 50);
+      const pxPerN = 88 / maxF;
+      const fgLen = clamp(drv.Fg * pxPerN, 22, 110);
+      const fbLen = drv.FB > 0.1 ? clamp(drv.FB * pxPerN, 16, 110) : 0;
+      const supF = p.suspendMode ? drv.Ftension : drv.Fnormal;
+      const supLen = supF > 0.2 ? clamp(supF * pxPerN, 16, 100) : 0;
+
+      draw2DArrow(ctx, objCenter.sx - 12, objCenter.sy, objCenter.sx - 12, objCenter.sy + fgLen, '#f43f5e', 'F_g=' + fmt(drv.Fg, 1) + 'N', 2.8);
+      if (fbLen > 0) {
+        draw2DArrow(ctx, objCenter.sx + 12, objCenter.sy, objCenter.sx + 12, objCenter.sy - fbLen, '#10b981', 'F_B=' + fmt(drv.FB, 1) + 'N', 2.8);
+      }
+      if (supLen > 0) {
+        draw2DArrow(ctx, objCenter.sx, objCenter.sy - halfPx, objCenter.sx, objCenter.sy - halfPx - supLen, '#f59e0b', (p.suspendMode ? 'T=' : 'N=') + fmt(supF, 1) + 'N', 2.4);
+      }
+    }
+
+    // Bottom Summary Callout
+    const sumTxt = drv.regime + '  |  ρ_o/ρ_f = ' + fmt(drv.ratio, 2) + '  |  Submerged = ' + fmt(drv.subPct, 1) + '%  |  ΔP = ' + fmt(drv.dPKPa, 2) + ' kPa';
+    draw2DPillLabel(ctx, sumTxt, cx, h - 16, '#38bdf8');
+  }
+
+  // =========================================================================
+  // 6. CHART.JS 4.6.3 4-GRAPH LINEAR-AXIS MODULE
+  // =========================================================================
+  const charts = { height: null, forces: null, buoyCurve: null, pressure: null };
+
+  function makeChartOptions(xLabel, yLabel) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      parsing: false,
+      plugins: {
+        legend: {
+          display: true,
+          labels: {
+            color: '#a1a1aa',
+            boxWidth: 9,
+            boxHeight: 9,
+            padding: 14,
+            usePointStyle: true,
+            font: { family: 'Inter, sans-serif', size: 11 }
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(9, 11, 17, 0.94)',
+          borderColor: 'rgba(255, 255, 255, 0.12)',
+          borderWidth: 1,
+          padding: 10,
+          titleColor: '#f4f4f5',
+          bodyColor: '#cbd5e1',
+          titleFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          bodyFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          callbacks: {
+            label: (ctx) => ctx.dataset.label + ': (' + fmt(ctx.parsed.x, 2) + ', ' + fmt(ctx.parsed.y, 2) + ')'
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          title: { display: true, text: xLabel, color: '#71717a', padding: { top: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 6, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        },
+        y: {
+          type: 'linear',
+          title: { display: true, text: yLabel, color: '#71717a', padding: { bottom: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 5, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        }
+      }
+    };
+  }
+
+  function initCharts() {
+    charts.height = new Chart(document.getElementById('chart-height'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Object Center y (m)', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 2 },
+          { label: 'Water Surface y_w (m)', data: [], showLine: true, pointRadius: 0, borderColor: '#38bdf8', backgroundColor: '#38bdf8', borderWidth: 1.8, borderDash: [5, 4] }
+        ]
+      },
+      options: makeChartOptions('Time t (s)', 'Height from Floor (m)')
+    });
+
+    charts.forces = new Chart(document.getElementById('chart-forces'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Weight F_g (N)', data: [], showLine: true, pointRadius: 0, borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 1.8, borderDash: [5, 4] },
+          { label: 'Buoyant Force F_B (N)', data: [], showLine: true, pointRadius: 0, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2 },
+          { label: 'Apparent Weight W_app (N)', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 1.6 }
+        ]
+      },
+      options: makeChartOptions('Time t (s)', 'Force (N)')
+    });
+
+    charts.buoyCurve = new Chart(document.getElementById('chart-buoycurve'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'F_B(h_sub) Curve (N)', data: [], showLine: true, pointRadius: 0, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2 },
+          { label: 'Weight Threshold F_g (N)', data: [], showLine: true, pointRadius: 0, borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 1.5, borderDash: [4, 4] },
+          { label: 'Active State', data: [], showLine: false, pointRadius: 5.5, borderColor: '#ffffff', backgroundColor: '#38bdf8', borderWidth: 1.5 }
+        ]
+      },
+      options: makeChartOptions('Submerged Depth h_sub (cm)', 'Buoyant Force F_B (N)')
+    });
+
+    charts.pressure = new Chart(document.getElementById('chart-pressure'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Gauge Pressure P(d) (kPa)', data: [], showLine: true, pointRadius: 0, borderColor: '#22d3ee', backgroundColor: '#22d3ee', borderWidth: 2 },
+          { label: 'Object Top / Bottom Faces', data: [], showLine: false, pointRadius: 5.5, borderColor: '#ffffff', backgroundColor: '#f59e0b', borderWidth: 1.5 }
+        ]
+      },
+      options: makeChartOptions('Depth Below Surface d (cm)', 'Gauge Pressure (kPa)')
+    });
+  }
+
+  function pushHistoryPoint(st, drv) {
+    HISTORY.push({
+      t: st.t,
+      y: st.y,
+      yW: drv.yW,
+      vy: st.vy,
+      Fg: drv.Fg,
+      FB: drv.FB,
+      Wapp: drv.Wapp,
+      hSubCm: drv.hSub * 100.0,
+      vDispL: drv.vDispL,
+      subPct: drv.subPct
+    });
+    if (HISTORY.length > MAX_HISTORY) HISTORY.shift();
+  }
+
+  function updateCharts(drv) {
+    if (!charts.height) return;
+
+    const yD = [], ywD = [];
+    const fgD = [], fbD = [], waD = [];
+    for (let i = 0; i < HISTORY.length; i++) {
+      const h = HISTORY[i];
+      yD.push({ x: h.t, y: h.y });
+      ywD.push({ x: h.t, y: h.yW });
+      fgD.push({ x: h.t, y: h.Fg });
+      fbD.push({ x: h.t, y: h.FB });
+      waD.push({ x: h.t, y: h.Wapp });
+    }
+
+    charts.height.data.datasets[0].data = yD;
+    charts.height.data.datasets[1].data = ywD;
+    charts.height.update('none');
+
+    charts.forces.data.datasets[0].data = fgD;
+    charts.forces.data.datasets[1].data = fbD;
+    charts.forces.data.datasets[2].data = waD;
+    charts.forces.update('none');
+
+    // Analytical Buoyant Force vs. Submerged Depth Curve (includes saturation plateau)
+    const dims = drv.dims;
+    const maxDepthCm = dims.fullH * 100.0 * 1.35;
+    const bCurve = [];
+    for (let i = 0; i <= 32; i++) {
+      const hCm = (i / 32) * maxDepthCm;
+      const vSub = submergedVolumeForDepth(hCm / 100.0, dims, PARAMS.isSphere);
+      bCurve.push({ x: hCm, y: PARAMS.rhoFluid * vSub * PARAMS.g });
+    }
+    const fgLine = [{ x: 0, y: drv.Fg }, { x: maxDepthCm, y: drv.Fg }];
+
+    charts.buoyCurve.data.datasets[0].data = bCurve;
+    charts.buoyCurve.data.datasets[1].data = fgLine;
+    charts.buoyCurve.data.datasets[2].data = [{ x: drv.hSub * 100.0, y: drv.FB }];
+    charts.buoyCurve.update('none');
+
+    // Hydrostatic Pressure Profile P(d) = rho_f * g * d
+    const maxD = drv.yW * 100.0;
+    const pCurve = [
+      { x: 0, y: 0 },
+      { x: maxD, y: (PARAMS.rhoFluid * PARAMS.g * drv.yW) / 1000.0 }
+    ];
+    const facePts = [];
+    if (drv.hSub > 1e-4) {
+      facePts.push({ x: drv.depthTop * 100.0, y: drv.pTopKPa });
+      facePts.push({ x: drv.depthBot * 100.0, y: drv.pBotKPa });
+    }
+    charts.pressure.data.datasets[0].data = pCurve;
+    charts.pressure.data.datasets[1].data = facePts;
+    charts.pressure.update('none');
+  }
+
+  function clearCharts() {
+    HISTORY = [];
+    updateCharts(computeDerived(STATE, PARAMS));
+  }
+
+  // =========================================================================
+  // 7. UI, TELEMETRY, SUMMARY CARDS, COMPARISON TABLE, KATEX, EXPORT
+  // =========================================================================
+  const SLIDER_GROUPS = [
+    {
+      title: 'Densities & Volume',
+      items: [
+        { key: 'rhoObj', labelHtml: 'Object Density ρ<sub>o</sub>', min: 150, max: 9000, step: 10, unit: 'kg/m³', dec: 0, resetOnChange: false },
+        { key: 'rhoFluid', labelHtml: 'Fluid Density ρ<sub>f</sub>', min: 650, max: 13600, step: 25, unit: 'kg/m³', dec: 0, resetOnChange: false },
+        { key: 'objVolL', labelHtml: 'Object Volume V', min: 2.0, max: 24.0, step: 0.5, unit: 'L', dec: 1, resetOnChange: false }
+      ]
+    },
+    {
+      title: 'Release & Environment',
+      items: [
+        { key: 'dropY', labelHtml: 'Release Height y<sub>0</sub>', min: 0.20, max: 0.85, step: 0.01, unit: 'm', dec: 2, resetOnChange: true },
+        { key: 'hookHeight', labelHtml: 'Spring Hook Height', min: 0.20, max: 0.82, step: 0.01, unit: 'm', dec: 2, resetOnChange: false },
+        { key: 'g', labelHtml: 'Gravity g', min: 1.62, max: 24.79, step: 0.1, unit: 'm/s²', dec: 2, resetOnChange: false },
+        { key: 'dragCd', labelHtml: 'Drag Coefficient C<sub>d</sub>', min: 0.1, max: 2.2, step: 0.05, unit: '', dec: 2, resetOnChange: false }
+      ]
+    }
+  ];
+
+  const ALL_SLIDER_SPECS = SLIDER_GROUPS.flatMap((g) => g.items);
+
+  const TOGGLE_GROUPS = [
+    {
+      title: 'Apparatus & Hydrodynamics',
+      items: [
+        { key: 'isSphere', label: 'Spherical Buoy (Off = Cube)', dotClass: '' },
+        { key: 'suspendMode', label: 'Overhead Spring Scale Mode', dotClass: 'bg-amber-400' },
+        { key: 'autoDip', label: 'Auto-Dip Spring Scale', dotClass: '' },
+        { key: 'enableDrag', label: 'Hydrodynamic Fluid Drag', dotClass: '' },
+        { key: 'enableAddedMass', label: 'Added-Mass Fluid Inertia', dotClass: '' }
+      ]
+    },
+    {
+      title: 'Visual Overlays',
+      items: [
+        { key: 'showForceVecs', label: 'Force Balance Vectors', dotClass: 'bg-emerald-400' },
+        { key: 'showPressureArrows', label: '2D Hydrostatic Pressure Arrows', dotClass: 'bg-cyan-400' }
+      ]
+    }
+  ];
+
+  const ALL_TOGGLE_SPECS = TOGGLE_GROUPS.flatMap((g) => g.items);
+
+  const sliderEls = {};
+  const toggleEls = {};
+
+  function buildSidebarControls() {
+    const presetGrid = document.getElementById('preset-grid');
+    presetGrid.innerHTML = '';
+    PRESETS.forEach((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.presetId = preset.id;
+      btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      btn.innerHTML = '<span class="text-xs font-semibold text-zinc-100 leading-snug">' + preset.name + '</span>'
+        + '<span class="mt-0.5 text-[11px] text-zinc-400 leading-snug">' + preset.shortDesc + '</span>';
+      btn.addEventListener('click', () => applyPreset(preset));
+      presetGrid.appendChild(btn);
+    });
+
+    const sliderBox = document.getElementById('slider-container');
+    sliderBox.innerHTML = '';
+    SLIDER_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-3.5' : 'flex flex-col gap-3.5';
+
+      const heading = document.createElement('div');
+      heading.className = 'text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('div');
+        row.className = 'flex flex-col gap-2';
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2 text-xs';
+        const lbl = document.createElement('label');
+        lbl.htmlFor = 'slider-' + spec.key;
+        lbl.className = 'text-zinc-200 font-medium';
+        lbl.innerHTML = spec.labelHtml;
+
+        const pill = document.createElement('span');
+        pill.id = 'val-' + spec.key;
+        pill.className = 'font-mono text-xs tabular-nums text-sky-300';
+        pill.textContent = fmt(PARAMS[spec.key], spec.dec) + (spec.unit ? ' ' + spec.unit : '');
+
+        top.appendChild(lbl);
+        top.appendChild(pill);
+
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.id = 'slider-' + spec.key;
+        inp.className = 'sim-slider';
+        inp.min = String(spec.min);
+        inp.max = String(spec.max);
+        inp.step = String(spec.step);
+        inp.value = String(PARAMS[spec.key]);
+        updateSliderTrack(inp);
+
+        inp.addEventListener('input', () => {
+          PARAMS[spec.key] = Number(inp.value);
+          pill.textContent = fmt(PARAMS[spec.key], spec.dec) + (spec.unit ? ' ' + spec.unit : '');
+          updateSliderTrack(inp);
+          activePresetName = 'Custom';
+          updatePresetHighlight();
+          if (spec.resetOnChange) {
+            resetSimulation(true);
+          } else {
+            const drv = computeDerived(STATE, PARAMS);
+            updateTelemetryAndCards(STATE, drv);
+            updateCharts(drv);
+            if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+            else render2D(STATE, drv, PARAMS);
+          }
+        });
+
+        row.appendChild(top);
+        row.appendChild(inp);
+        wrap.appendChild(row);
+        sliderEls[spec.key] = { inp, pill, spec };
+      });
+
+      sliderBox.appendChild(wrap);
+    });
+
+    const toggleBox = document.getElementById('toggle-container');
+    toggleBox.innerHTML = '';
+    TOGGLE_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-2' : 'flex flex-col gap-2';
+
+      const heading = document.createElement('div');
+      heading.className = 'mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'flex w-full items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-zinc-950/50 px-3 py-2.5 text-left transition-colors hover:bg-zinc-800/60';
+
+        const left = document.createElement('span');
+        left.className = 'flex items-center gap-2.5 min-w-0 text-xs font-medium text-zinc-200';
+        if (spec.dotClass) {
+          const dot = document.createElement('span');
+          dot.className = 'h-2 w-2 shrink-0 rounded-full ' + spec.dotClass;
+          left.appendChild(dot);
+        }
+        const txt = document.createElement('span');
+        txt.className = 'truncate';
+        txt.textContent = spec.label;
+        left.appendChild(txt);
+
+        const track = document.createElement('span');
+        track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+        const knob = document.createElement('span');
+        knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+        track.appendChild(knob);
+
+        row.appendChild(left);
+        row.appendChild(track);
+        row.addEventListener('click', () => {
+          PARAMS[spec.key] = !PARAMS[spec.key];
+          syncToggleVisual(spec.key);
+          const drv = computeDerived(STATE, PARAMS);
+          updateTelemetryAndCards(STATE, drv);
+          updateCharts(drv);
+          if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+          else render2D(STATE, drv, PARAMS);
+        });
+
+        wrap.appendChild(row);
+        toggleEls[spec.key] = { track, knob };
+        syncToggleVisual(spec.key);
+      });
+
+      toggleBox.appendChild(wrap);
+    });
+  }
+
+  function syncToggleVisual(key) {
+    const el = toggleEls[key];
+    if (!el) return;
+    const on = Boolean(PARAMS[key]);
+    if (on) {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-sky-500';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-4';
+    } else {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+    }
+  }
+
+  function syncSliderDisplay(key) {
+    const ref = sliderEls[key];
+    if (!ref) return;
+    ref.inp.value = String(PARAMS[key]);
+    ref.pill.textContent = fmt(PARAMS[key], ref.spec.dec) + (ref.spec.unit ? ' ' + ref.spec.unit : '');
+    updateSliderTrack(ref.inp);
+  }
+
+  function syncAllControlsFromParams() {
+    ALL_SLIDER_SPECS.forEach((spec) => syncSliderDisplay(spec.key));
+    ALL_TOGGLE_SPECS.forEach((spec) => syncToggleVisual(spec.key));
+    updatePresetHighlight();
+  }
+
+  function updatePresetHighlight() {
+    document.getElementById('active-preset-badge').textContent = activePresetName;
+    const btns = document.querySelectorAll('#preset-grid button');
+    btns.forEach((btn) => {
+      const match = PRESETS.find((pr) => pr.id === btn.dataset.presetId);
+      const active = match && match.name === activePresetName;
+      if (active) {
+        btn.className = 'flex flex-col items-start rounded-xl border border-sky-400/50 bg-sky-500/15 px-3 py-2.5 text-left transition-colors';
+      } else {
+        btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      }
+    });
+  }
+
+  function applyPreset(preset) {
+    PARAMS = Object.assign({}, preset.params);
+    activePresetName = preset.name;
+    syncAllControlsFromParams();
+    resetSimulation(true);
+  }
+
+  function updateStatusUI() {
+    const pill = document.getElementById('status-pill');
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    const playIcon = document.getElementById('play-icon');
+    const playLabel = document.getElementById('play-label');
+
+    if (isRunning) {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+      text.textContent = 'Running';
+      playIcon.textContent = '❚❚';
+      playLabel.textContent = 'Pause';
+    } else {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+      text.textContent = 'Paused';
+      playIcon.textContent = '▶';
+      playLabel.textContent = 'Start';
+    }
+  }
+
+  function updateTelemetryAndCards(st, drv) {
+    document.getElementById('tel-t').textContent = fmt(st.t, 2) + ' s';
+    document.getElementById('tel-fg').textContent = fmt(drv.Fg, 2) + ' N';
+    document.getElementById('tel-fb').textContent = fmt(drv.FB, 2) + ' N';
+    document.getElementById('tel-wapp').textContent = fmt(drv.Wapp, 2) + ' N';
+    document.getElementById('tel-vdisp').textContent = fmt(drv.vDispL, 2) + ' L';
+    document.getElementById('tel-sub').textContent = fmt(drv.subPct, 1) + '%';
+    document.getElementById('tel-dh').textContent = '+' + fmt(drv.deltaHcm, 2) + ' cm';
+    document.getElementById('tel-vy').textContent = fmt(st.vy, 2) + ' m/s';
+
+    document.getElementById('card-regime').textContent = drv.regime;
+    document.getElementById('card-regime-sub').textContent = 'Density ratio ρ_o / ρ_f = ' + fmt(drv.ratio, 2);
+
+    document.getElementById('card-wdisp').textContent = fmt(drv.FB, 2) + ' N';
+    document.getElementById('card-wdisp-sub').textContent = 'Displaced mass ' + fmt(drv.vSub * PARAMS.rhoFluid, 2) + ' kg';
+
+    document.getElementById('card-dp').textContent = fmt(drv.dPKPa, 2) + ' kPa';
+    document.getElementById('card-dp-sub').textContent = 'Bottom ' + fmt(drv.pBotKPa, 2) + ' − Top ' + fmt(drv.pTopKPa, 2) + ' kPa';
+
+    document.getElementById('card-mass').textContent = fmt(drv.m, 2) + ' kg';
+    document.getElementById('card-mass-sub').textContent = 'Total volume V = ' + fmt(PARAMS.objVolL, 1) + ' L';
+  }
+
+  function renderComparisonTable() {
+    const tbody = document.getElementById('comparison-tbody');
+    if (comparedRuns.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">No runs recorded yet. Click "Record Run" to snapshot the current hydrostatic test.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    comparedRuns.forEach((run, idx) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-white/[0.03] transition-colors';
+      tr.innerHTML = '<td class="px-4 py-3 text-zinc-500">' + (idx + 1) + '</td>'
+        + '<td class="px-4 py-3 font-sans font-medium text-sky-300">' + run.label + '</td>'
+        + '<td class="px-4 py-3">' + fmt(run.rhoO, 0) + ' / ' + fmt(run.rhoF, 0) + '</td>'
+        + '<td class="px-4 py-3 font-sans text-zinc-300">' + run.shape + '</td>'
+        + '<td class="px-4 py-3 text-cyan-300">' + fmt(run.vDisp, 2) + '</td>'
+        + '<td class="px-4 py-3 text-sky-300">' + fmt(run.subPct, 1) + '%</td>'
+        + '<td class="px-4 py-3 text-rose-300">' + fmt(run.Fg, 1) + '</td>'
+        + '<td class="px-4 py-3 text-emerald-300">' + fmt(run.FB, 1) + '</td>'
+        + '<td class="px-4 py-3 text-amber-300">' + fmt(run.Wapp, 1) + '</td>'
+        + '<td class="px-4 py-3 font-sans text-zinc-200">' + run.regime + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderEquations() {
+    if (typeof window.katex === 'undefined') return;
+    const eqs = [
+      { id: 'eq-1', tex: String.raw`F_B = \rho_f\,V_{\mathrm{sub}}\,g = W_{\mathrm{displaced}}, \qquad W_{\mathrm{app}} = W - F_B` },
+      { id: 'eq-2', tex: String.raw`\text{Floating Equilibrium:}\quad \frac{V_{\mathrm{sub}}}{V} = \frac{\rho_o}{\rho_f} \quad (\rho_o \le \rho_f)` },
+      { id: 'eq-3', tex: String.raw`\left(m + C_m \rho_f V_{\mathrm{sub}}\right)\frac{dv_y}{dt} = F_B - m g - \frac{1}{2}\rho_f C_d A_{\perp}\,|v_y|v_y + F_{\mathrm{ext}}` },
+      { id: 'eq-4', tex: String.raw`P_{\mathrm{gauge}}(d) = \rho_f\,g\,d, \qquad F_B = \oint_{S} (-P\,\hat{n})\,dA = \Delta P \cdot A` },
+      { id: 'eq-5', tex: String.raw`y_w = h_0 + \frac{V_{\mathrm{sub}}(y, y_w)}{A_{\mathrm{tank}}}, \qquad \Delta h = \frac{V_{\mathrm{disp}}}{A_{\mathrm{tank}}}` },
+      { id: 'eq-6', tex: String.raw`V_{\mathrm{cube}}(h) = L^2 h, \qquad V_{\mathrm{sphere}}(h) = \frac{\pi h^2}{3}(3R - h)` }
+    ];
+    eqs.forEach(({ id, tex }) => {
+      const el = document.getElementById(id);
+      if (el) katex.render(tex, el, { displayMode: true, throwOnError: false });
+    });
+  }
+
+  function exportPNG() {
+    let dataUrl = '';
+    if (viewMode === '3d' && scene3D.initialized) {
+      scene3D.renderer.render(scene3D.scene, scene3D.camera);
+      dataUrl = scene3D.renderer.domElement.toDataURL('image/png');
+    } else if (canvas2D.el) {
+      dataUrl = canvas2D.el.toDataURL('image/png');
+    }
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'archimedes_principle_' + viewMode + '.png';
+    a.click();
+  }
+
+  function exportCSV() {
+    const rows = ['t_s,y_m,yW_m,vy_ms,Fg_N,FB_N,Wapp_N,hSub_cm,Vdisp_L,submerged_pct'];
+    HISTORY.forEach((h) => {
+      rows.push([
+        fmt(h.t, 4), fmt(h.y, 4), fmt(h.yW, 4), fmt(h.vy, 4),
+        fmt(h.Fg, 3), fmt(h.FB, 3), fmt(h.Wapp, 3), fmt(h.hSubCm, 3),
+        fmt(h.vDispL, 3), fmt(h.subPct, 2)
+      ].join(','));
+    });
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'archimedes_principle_telemetry.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ params: PARAMS, preset: activePresetName }));
+      flashFeedback('Setup saved to browser storage');
+    } catch (_) {
+      flashFeedback('Storage unavailable');
+    }
+  }
+
+  function restoreDefaults() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    applyPreset(PRESETS[0]);
+    flashFeedback('Restored default parameters');
+  }
+
+  function loadSavedSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.params) {
+        PARAMS = Object.assign({}, DEFAULT_PARAMS, parsed.params);
+        activePresetName = parsed.preset || 'Custom';
+      }
+    } catch (_) {}
+  }
+
+  function flashFeedback(msg) {
+    const el = document.getElementById('settings-feedback');
+    if (!el) return;
+    el.textContent = msg;
+    setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 2400);
+  }
+
+  function updateSpeedPillUI() {
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      const sp = Number(btn.dataset.speed);
+      if (Math.abs(sp - playbackSpeed) < 0.01) {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  function updateCamPillUI() {
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      if (btn.dataset.cam === currentCamPreset) {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  // =========================================================================
+  // 8. BOOTSTRAP, VIEW MODE SWITCHING, RESIZE OBSERVER & MAIN rAF LOOP
+  // =========================================================================
+  function resetSimulation(keepRunning = true) {
+    STATE = createInitialState(PARAMS);
+    HISTORY = [];
+    accumulator = 0.0;
+    historyTimer = 0.0;
+    const drv = computeDerived(STATE, PARAMS);
+    pushHistoryPoint(STATE, drv);
+    isRunning = keepRunning;
+    updateStatusUI();
+    updateTelemetryAndCards(STATE, drv);
+    updateCharts(drv);
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function resizeActiveView() {
+    if (viewMode === '3d') resize3D();
+    else {
+      resize2D();
+      render2D(STATE, computeDerived(STATE, PARAMS), PARAMS);
+    }
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode;
+    const v3 = document.getElementById('view-3d');
+    const v2 = document.getElementById('view-2d');
+    const b3 = document.getElementById('btn-mode-3d');
+    const b2 = document.getElementById('btn-mode-2d');
+
+    if (mode === '3d') {
+      v3.classList.remove('hidden');
+      v2.classList.add('hidden');
+      b3.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30';
+      b2.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent';
+    } else {
+      v3.classList.add('hidden');
+      v2.classList.remove('hidden');
+      b3.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent';
+      b2.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30';
+    }
+    resizeActiveView();
+    const drv = computeDerived(STATE, PARAMS);
+    if (mode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function bindEvents() {
+    document.getElementById('btn-mode-3d').addEventListener('click', () => setViewMode('3d'));
+    document.getElementById('btn-mode-2d').addEventListener('click', () => setViewMode('2d'));
+
+    document.getElementById('btn-play-pause').addEventListener('click', () => {
+      isRunning = !isRunning;
+      updateStatusUI();
+    });
+
+    document.getElementById('btn-step').addEventListener('click', () => {
+      isRunning = false;
+      for (let i = 0; i < 12; i++) stepPhysics(STATE, PARAMS, TANK.FIXED_DT);
+      if (PARAMS.suspendMode && PARAMS.autoDip) syncSliderDisplay('hookHeight');
+      const drv = computeDerived(STATE, PARAMS);
+      pushHistoryPoint(STATE, drv);
+      updateStatusUI();
+      updateTelemetryAndCards(STATE, drv);
+      updateCharts(drv);
+      if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+      else render2D(STATE, drv, PARAMS);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => resetSimulation(false));
+    document.getElementById('btn-replay').addEventListener('click', () => resetSimulation(true));
+
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playbackSpeed = Number(btn.dataset.speed);
+        updateSpeedPillUI();
+      });
+    });
+
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+
+    document.getElementById('btn-autofollow').addEventListener('click', (e) => {
+      autoFollow = !autoFollow;
+      e.currentTarget.textContent = 'Auto-Follow: ' + (autoFollow ? 'On' : 'Off');
+      if (autoFollow) {
+        e.currentTarget.className = 'rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 transition-colors';
+      } else {
+        e.currentTarget.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      }
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      autoFollow = false;
+      const afBtn = document.getElementById('btn-autofollow');
+      afBtn.textContent = 'Auto-Follow: Off';
+      afBtn.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      setCameraPreset('default');
+    });
+
+    document.getElementById('btn-export-png').addEventListener('click', exportPNG);
+    document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      const card = document.getElementById('viewport-card');
+      if (!document.fullscreenElement) {
+        if (card.requestFullscreen) card.requestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+    });
+
+    document.getElementById('btn-save-settings').addEventListener('click', saveSettings);
+    document.getElementById('btn-restore-defaults').addEventListener('click', restoreDefaults);
+
+    document.getElementById('btn-record-run').addEventListener('click', () => {
+      const drv = computeDerived(STATE, PARAMS);
+      comparedRuns.push({
+        label: activePresetName,
+        rhoO: PARAMS.rhoObj,
+        rhoF: PARAMS.rhoFluid,
+        shape: PARAMS.isSphere ? 'Sphere' : 'Cube',
+        vDisp: drv.vDispL,
+        subPct: drv.subPct,
+        Fg: drv.Fg,
+        FB: drv.FB,
+        Wapp: drv.Wapp,
+        regime: drv.regime
+      });
+      renderComparisonTable();
+    });
+
+    document.getElementById('btn-clear-runs').addEventListener('click', () => {
+      comparedRuns = [];
+      renderComparisonTable();
+    });
+  }
+
+  let chartFrameCounter = 0;
+
+  function mainLoop(now) {
+    requestAnimationFrame(mainLoop);
+    const rawDt = Math.max(0, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    let stepped = false;
+    if (isRunning && !STATE.halted) {
+      accumulator += Math.min(rawDt, 0.05) * playbackSpeed;
+      let subSteps = 0;
+      const maxSubSteps = 64;
+      while (accumulator >= TANK.FIXED_DT && subSteps < maxSubSteps) {
+        stepPhysics(STATE, PARAMS, TANK.FIXED_DT);
+        accumulator -= TANK.FIXED_DT;
+        historyTimer += TANK.FIXED_DT;
+        subSteps++;
+        stepped = true;
+
+        if (historyTimer >= 0.025) {
+          historyTimer = 0;
+          pushHistoryPoint(STATE, computeDerived(STATE, PARAMS));
+        }
+      }
+      if (stepped && PARAMS.suspendMode && PARAMS.autoDip) {
+        syncSliderDisplay('hookHeight');
+      }
+    }
+
+    const drv = computeDerived(STATE, PARAMS);
+    if (stepped) {
+      updateTelemetryAndCards(STATE, drv);
+      chartFrameCounter++;
+      if (chartFrameCounter >= 3) {
+        chartFrameCounter = 0;
+        updateCharts(drv);
+      }
+    }
+
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function bootstrap() {
+    loadSavedSettings();
+    buildSidebarControls();
+    syncAllControlsFromParams();
+    bindEvents();
+    init2D();
+    initCharts();
+    renderEquations();
+    renderComparisonTable();
+
+    const startWhenReady = () => {
+      if (typeof window.THREE === 'undefined') {
+        setTimeout(startWhenReady, 30);
+        return;
+      }
+      init3D();
+      resetSimulation(true);
+      resizeActiveView();
+
+      const stage = document.querySelector('.viewport-stage');
+      if (stage && typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => resizeActiveView());
+        ro.observe(stage);
+      }
+      window.addEventListener('resize', resizeActiveView);
+      document.addEventListener('fullscreenchange', () => setTimeout(resizeActiveView, 60));
+
+      lastFrameTime = performance.now();
+      requestAnimationFrame(mainLoop);
+    };
+    startWhenReady();
+  }
+
+  window.addEventListener('DOMContentLoaded', bootstrap);
+})();
+</script>
+</body>
+</html>

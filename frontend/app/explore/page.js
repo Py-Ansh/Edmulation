@@ -9,6 +9,7 @@ import {
     FiArrowRight,
     FiArrowUpRight,
     FiArrowUp,
+    FiCheck,
     FiSearch,
     FiSliders,
     FiChevronDown,
@@ -23,21 +24,14 @@ import {
 
 import { useAuth } from "@/context/AuthContext";
 import simulationAPI from "@/lib/simulation";
+import {
+    DEFAULT_MODEL,
+    MODEL_OPTIONS,
+    RENDER_MODE_OPTIONS,
+} from "@/lib/models";
 
 const MAX_IMAGE_BASE64_CHARS = 850000;
 const RENDER_MODE_STORAGE_KEY = "sim_render_mode";
-const RENDER_MODE_OPTIONS = [
-    { label: "2D Only", value: "2d", hint: "Fastest • Best for smaller models" },
-    { label: "2D + 3D", value: "both", hint: "Synced 3D lab + 2D schematic" },
-    { label: "3D Only", value: "3d", hint: "Interactive 3D apparatus" },
-];
-const MODEL_OPTIONS = [
-    { label: "Gemini 4 Hydrogen", value: "gemini-4-hydrogen" },
-    { label: "Gemini 3.8 Flash", value: "gemini-3.8-flash" },
-    { label: "Gemini 3.6 Flash", value: "gemini-3.6-flash" },
-    { label: "Gemini 3 Flash", value: "gemini-3-flash-preview" },
-    { label: "Gemini 3.5 Flash-Lite", value: "gemini-3.5-flash-lite" },
-];
 const ALLOWED_IMAGE_TYPES = new Set([
     "image/jpeg",
     "image/png",
@@ -295,7 +289,8 @@ export default function DiscoverPage() {
     });
 
     const [generationPrompt, setGenerationPrompt] = useState("");
-    const [selectedModel, setSelectedModel] = useState("gemini-3.8-flash");
+    const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL);
+    const [modelMenuOpen, setModelMenuOpen] = useState(false);
     const [renderMode, setRenderMode] = useState("both");
     const [selectedImage, setSelectedImage] = useState(null);
     const [generationMessage, setGenerationMessage] = useState("");
@@ -304,6 +299,27 @@ export default function DiscoverPage() {
 
     const requestId = useRef(0);
     const imageInputRef = useRef(null);
+    const modelMenuRef = useRef(null);
+
+    useEffect(() => {
+        if (!modelMenuOpen) return;
+        const handleClickOutside = (event) => {
+            if (modelMenuRef.current && !modelMenuRef.current.contains(event.target)) {
+                setModelMenuOpen(false);
+            }
+        };
+        const handleEscape = (event) => {
+            if (event.key === "Escape") {
+                setModelMenuOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", handleEscape);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, [modelMenuOpen]);
 
     useEffect(() => {
         try {
@@ -505,7 +521,7 @@ export default function DiscoverPage() {
             } else if (err.response?.status === 503) {
                 setGenerationStatus("error");
                 setGenerationMessage(
-                    `${selectedModelLabel} is unavailable across all API keys right now (503). Please choose another model below and try again.`
+                    `${selectedModelLabel} is unavailable across all API keys right now (503). Please choose another model from the dropdown and try again.`
                 );
             } else {
                 setGenerationStatus("error");
@@ -561,7 +577,7 @@ export default function DiscoverPage() {
                                     <div className="absolute inset-[2px] rounded-full bg-[#111113]" />
                                 </div>
 
-                                <div className="relative z-10 flex items-center gap-3 p-2 pl-3 sm:pl-4 rounded-full bg-[#111113] border border-zinc-800 focus-within:border-zinc-700 transition-colors">
+                                <div className="relative z-20 flex items-center gap-2 p-2 pl-3 sm:pl-4 rounded-full bg-[#111113] border border-zinc-800 focus-within:border-zinc-700 transition-colors">
                                     <button
                                         type="button"
                                         onClick={() => imageInputRef.current?.click()}
@@ -589,6 +605,75 @@ export default function DiscoverPage() {
                                         className="w-full min-w-0 bg-transparent outline-none text-white placeholder:text-zinc-500 text-sm sm:text-base py-3 disabled:opacity-60"
                                     />
 
+                                    <div ref={modelMenuRef} className="relative shrink-0">
+                                        <button
+                                            type="button"
+                                            disabled={generating}
+                                            aria-haspopup="listbox"
+                                            aria-expanded={modelMenuOpen}
+                                            aria-label="Select AI model"
+                                            title={
+                                                MODEL_OPTIONS.find((item) => item.value === selectedModel)
+                                                    ?.label || "Select AI model"
+                                            }
+                                            onClick={() => setModelMenuOpen((open) => !open)}
+                                            className="h-9 px-3 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                                        >
+                                            <span>
+                                                {MODEL_OPTIONS.find((item) => item.value === selectedModel)
+                                                    ?.shortLabel || "Model"}
+                                            </span>
+                                            <FiChevronDown
+                                                size={14}
+                                                className={`text-zinc-400 transition-transform duration-150 ${
+                                                    modelMenuOpen ? "rotate-180" : ""
+                                                }`}
+                                            />
+                                        </button>
+
+                                        {modelMenuOpen && (
+                                            <ul
+                                                role="listbox"
+                                                aria-label="AI models"
+                                                className="absolute right-0 top-[calc(100%+10px)] z-50 w-56 rounded-2xl bg-[#141418] border border-zinc-700/80 shadow-2xl shadow-black/60 p-1.5 backdrop-blur-md"
+                                            >
+                                                {MODEL_OPTIONS.map((option) => {
+                                                    const isActive = selectedModel === option.value;
+                                                    return (
+                                                        <li key={option.value} role="none">
+                                                            <button
+                                                                type="button"
+                                                                role="option"
+                                                                aria-selected={isActive}
+                                                                onClick={() => {
+                                                                    setSelectedModel(option.value);
+                                                                    setModelMenuOpen(false);
+                                                                    if (generationStatus === "error") {
+                                                                        setGenerationStatus("idle");
+                                                                        setGenerationMessage("");
+                                                                    }
+                                                                }}
+                                                                className={`w-full px-3 py-2 rounded-xl text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                                                    isActive
+                                                                        ? "bg-indigo-600/20 text-indigo-300"
+                                                                        : "text-zinc-300 hover:bg-zinc-800/80 hover:text-white"
+                                                                }`}
+                                                            >
+                                                                <span>{option.label}</span>
+                                                                {isActive && (
+                                                                    <FiCheck
+                                                                        size={14}
+                                                                        className="text-indigo-400 shrink-0"
+                                                                    />
+                                                                )}
+                                                            </button>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        )}
+                                    </div>
+
                                     <button
                                         type="submit"
                                         disabled={(!generationPrompt.trim() && !selectedImage) || generating || authLoading}
@@ -604,34 +689,7 @@ export default function DiscoverPage() {
                                 </div>
                             </div>
 
-                            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                                {MODEL_OPTIONS.map((option) => {
-                                    const isActive = selectedModel === option.value;
-                                    return (
-                                        <button
-                                            key={option.value}
-                                            type="button"
-                                            disabled={generating}
-                                            onClick={() => {
-                                                setSelectedModel(option.value);
-                                                if (generationStatus === "error") {
-                                                    setGenerationStatus("idle");
-                                                    setGenerationMessage("");
-                                                }
-                                            }}
-                                            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                                                isActive
-                                                    ? "bg-indigo-600/20 border-indigo-500 text-indigo-300"
-                                                    : "bg-zinc-900/80 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                                            }`}
-                                        >
-                                            {option.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-
-                            <div className="mt-3 flex flex-col items-center gap-1.5">
+                            <div className="mt-4 flex flex-col items-center gap-1.5">
                                 <div
                                     className="inline-flex items-center p-1 rounded-full bg-zinc-900/90 border border-zinc-800 gap-1"
                                     role="group"
