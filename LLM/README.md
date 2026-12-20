@@ -1,6 +1,6 @@
 # Edmulation LLM Simulation Pipeline
 
-Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemistry, or mathematics topic into a self-contained, CSP-hardened interactive HTML5 simulation using **Google GenAI** (model selected per request by the frontend: `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3-flash-preview`, or `gemini-3.5-flash-lite`).
+Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemistry, biology, or mathematics topic into a self-contained, CSP-hardened interactive HTML5 simulation using **Google GenAI** (model selected per request by the frontend: `gemini-4-carbon`, `gemini-4-neon`, `gemini-helium`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3-flash-preview`, or `gemini-3.5-flash-lite`; aliases `gemini-4-helium` and `gemini-3-flash` are also accepted).
 
 ---
 
@@ -24,7 +24,7 @@ Standalone two-stage FastAPI service inside `LLM/` that turns a physics, chemist
 2. **Stage 2 — Build & Validate (`LLM/stage2.py`, `LLM/validator.py`):**
    * Consumes Stage 1's `detailed_prompt` directly together with canonical Stage 1 equations, numerical method, and recorded Playwright error pitfalls (`LLM/error_memory.py`).
    * The model outputs **raw HTML only** (`<!DOCTYPE html>` to `</html>`, extracted via `extract_raw_html()`), while `title`, `explanation`, `equations`, `libraries`, and `render_mode` are populated from `KnowledgeBrief` / request settings.
-   * Resolves pinned libraries from `LLM/libraries.py` (`tailwindcss`, `threejs` `0.187.0` + `OrbitControls` + `RoomEnvironment`, `chartjs` `4.6.3`, `katex` `0.19.1` + `mhchem`), runs static JS `node --check`, injects CSP + tags, and runs headless Playwright checks with up to 3 repair attempts.
+   * Resolves pinned libraries from `LLM/libraries.py` (`tailwindcss`, `threejs` `0.187.0` + `OrbitControls` + `RoomEnvironment`, `chartjs` `4.6.3`, `katex` `0.19.1` + `mhchem`), runs static JS `node --check`, injects CSP + tags, and runs headless Playwright checks (`40s` page-load timeout with graceful timeout error handling) with up to 3 repair attempts.
 
 ---
 
@@ -97,7 +97,7 @@ python -m unittest discover -s LLM/tests -v
 What the tests cover:
 * `test_phase1.py` — Stage 1 Pydantic validation, error-feedback retry, `/health`, and `/research`.
 * `test_phase2.py` — pinned CDN URLs/SRI hashes, external tag stripping, CSP rules, `extract_raw_html()`, brief-driven metadata, and `/generate`.
-* `test_phase3.py` — live headless Playwright checks (`pageerror`, CSP `fetch` blocking, raw `$$`, blank canvas, `NaN` slider interaction) and stateless 3-attempt repair loop.
+* `test_phase3.py` — live headless Playwright checks (`pageerror`, CSP `fetch` blocking, raw `$$`, blank canvas, `NaN` slider interaction, `40s` timeout error handling) and stateless 3-attempt repair loop.
 * `test_phase4.py` — search provider, `GemmaClient` key rotation & 503 handling, SQLite error memory, image upload, `/edit`, `render_mode` (`2d`, `3d`, `both`), and playground `iframe` sandbox check.
 
 ---
