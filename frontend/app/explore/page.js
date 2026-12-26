@@ -32,12 +32,6 @@ import {
 
 const MAX_IMAGE_BASE64_CHARS = 850000;
 const RENDER_MODE_STORAGE_KEY = "sim_render_mode";
-<<<<<<< HEAD
-const RENDER_MODE_OPTIONS = [
-    { label: "2D Only", value: "2d", hint: "Fastest • Best for smaller models" },
-    { label: "2D + 3D", value: "both", hint: "Synced 3D lab + 2D schematic" },
-    { label: "3D Only", value: "3d", hint: "Interactive 3D apparatus" },
-];
 
 function getStoredRenderMode() {
     if (typeof window === "undefined") return "both";
@@ -66,15 +60,6 @@ function getDefaultRenderMode() {
     return "both";
 }
 
-const MODEL_OPTIONS = [
-    { label: "Gemini 4 Hydrogen", value: "gemini-4-hydrogen" },
-    { label: "Gemini 3.8 Flash", value: "gemini-3.8-flash" },
-    { label: "Gemini 3.6 Flash", value: "gemini-3.6-flash" },
-    { label: "Gemini 3 Flash", value: "gemini-3-flash-preview" },
-    { label: "Gemini 3.5 Flash-Lite", value: "gemini-3.5-flash-lite" },
-];
-=======
->>>>>>> 74e2192acb28a6c6a5362f2eded221ae0b7ceb8a
 const ALLOWED_IMAGE_TYPES = new Set([
     "image/jpeg",
     "image/png",
@@ -332,18 +317,13 @@ export default function DiscoverPage() {
     });
 
     const [generationPrompt, setGenerationPrompt] = useState("");
-<<<<<<< HEAD
-    const [selectedModel, setSelectedModel] = useState("gemini-3.8-flash");
+    const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL);
+    const [modelMenuOpen, setModelMenuOpen] = useState(false);
     const renderMode = useSyncExternalStore(
         subscribeToRenderMode,
         getStoredRenderMode,
         getDefaultRenderMode
     );
-=======
-    const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL);
-    const [modelMenuOpen, setModelMenuOpen] = useState(false);
-    const [renderMode, setRenderMode] = useState("both");
->>>>>>> 74e2192acb28a6c6a5362f2eded221ae0b7ceb8a
     const [selectedImage, setSelectedImage] = useState(null);
     const [generationMessage, setGenerationMessage] = useState("");
     const [generationStatus, setGenerationStatus] = useState("idle");
