@@ -6,8 +6,8 @@ import { SocketProvider } from "@/context/SocketContext";
 import Footer from "@/components/Footer";
 
 export const metadata = {
-  title: "Physics AI",
-  description: "Interactive physics simulations powered by AI.",
+  title: "Edmulation",
+  description: "Interactive physics simulations powered by AI",
 };
 
 export default function RootLayout({ children }) {
