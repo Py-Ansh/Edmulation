@@ -28,8 +28,6 @@ export default function EditSimulationClient({ slug }) {
         if (authLoading) return;
 
         if (!accessToken) {
-            setError("Please log in to edit this simulation.");
-            setLoading(false);
             return;
         }
 
@@ -112,12 +110,29 @@ export default function EditSimulationClient({ slug }) {
         }
     }
 
-    if (authLoading || loading) {
+    if (authLoading || (loading && accessToken)) {
         return (
             <main className="min-h-screen pt-24 px-4 lg:px-12 text-white">
                 <div className="max-w-5xl mx-auto">
                     <div className="h-8 w-48 rounded bg-zinc-800 animate-pulse" />
                     <div className="mt-6 h-64 rounded-xl bg-zinc-800/50 animate-pulse" />
+                </div>
+            </main>
+        );
+    }
+
+    if (!accessToken && !simulation) {
+        return (
+            <main className="min-h-screen pt-24 px-4 lg:px-12 text-white">
+                <div className="max-w-5xl mx-auto">
+                    <p className="text-red-400">Please log in to edit this simulation.</p>
+                    <Link
+                        href="/login"
+                        className="inline-flex items-center gap-2 mt-5 text-sm text-zinc-400 hover:text-white transition"
+                    >
+                        <FaArrowLeft size={12} />
+                        Log in
+                    </Link>
                 </div>
             </main>
         );

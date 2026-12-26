@@ -12,11 +12,12 @@ const ACCESS_TOKEN_LIFETIME = "15m";
 const REFRESH_TOKEN_DAYS = 7;
 
 const REFRESH_COOKIE = "edmulation.refresh";
+const IS_PRODUCTION = process.env.NODE_ENV === "production";
 
 const REFRESH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: false,
-  sameSite: "lax",
+  secure: IS_PRODUCTION,
+  sameSite: IS_PRODUCTION ? "none" : "lax",
   path: "/",
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
@@ -60,8 +61,8 @@ function setRefreshCookie(res, token) {
 function clearRefreshCookie(res) {
   res.clearCookie(REFRESH_COOKIE, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    secure: IS_PRODUCTION,
+    sameSite: IS_PRODUCTION ? "none" : "lax",
     path: "/",
   });
 }

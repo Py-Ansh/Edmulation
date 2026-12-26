@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -31,6 +31,34 @@ const RENDER_MODE_OPTIONS = [
     { label: "2D + 3D", value: "both", hint: "Synced 3D lab + 2D schematic" },
     { label: "3D Only", value: "3d", hint: "Interactive 3D apparatus" },
 ];
+
+function getStoredRenderMode() {
+    if (typeof window === "undefined") return "both";
+
+    try {
+        const saved = window.localStorage.getItem(RENDER_MODE_STORAGE_KEY);
+        return saved === "2d" || saved === "both" || saved === "3d"
+            ? saved
+            : "both";
+    } catch {
+        return "both";
+    }
+}
+
+function subscribeToRenderMode(callback) {
+    window.addEventListener("storage", callback);
+    window.addEventListener("render-mode-change", callback);
+
+    return () => {
+        window.removeEventListener("storage", callback);
+        window.removeEventListener("render-mode-change", callback);
+    };
+}
+
+function getDefaultRenderMode() {
+    return "both";
+}
+
 const MODEL_OPTIONS = [
     { label: "Gemini 4 Hydrogen", value: "gemini-4-hydrogen" },
     { label: "Gemini 3.8 Flash", value: "gemini-3.8-flash" },
@@ -296,7 +324,11 @@ export default function DiscoverPage() {
 
     const [generationPrompt, setGenerationPrompt] = useState("");
     const [selectedModel, setSelectedModel] = useState("gemini-3.8-flash");
-    const [renderMode, setRenderMode] = useState("both");
+    const renderMode = useSyncExternalStore(
+        subscribeToRenderMode,
+        getStoredRenderMode,
+        getDefaultRenderMode
+    );
     const [selectedImage, setSelectedImage] = useState(null);
     const [generationMessage, setGenerationMessage] = useState("");
     const [generationStatus, setGenerationStatus] = useState("idle");
@@ -305,24 +337,13 @@ export default function DiscoverPage() {
     const requestId = useRef(0);
     const imageInputRef = useRef(null);
 
-    useEffect(() => {
-        try {
-            const saved = window.localStorage.getItem(RENDER_MODE_STORAGE_KEY);
-            if (saved === "2d" || saved === "both" || saved === "3d") {
-                setRenderMode(saved);
-            }
-        } catch {
-            // ignore storage errors
-        }
-    }, []);
-
     const handleSelectRenderMode = (mode) => {
-        setRenderMode(mode);
         try {
             window.localStorage.setItem(RENDER_MODE_STORAGE_KEY, mode);
         } catch {
             // ignore storage errors
         }
+        window.dispatchEvent(new Event("render-mode-change"));
     };
 
     // Debounce search
@@ -336,9 +357,7 @@ export default function DiscoverPage() {
     }, [searchInput]);
 
     // Fetch public simulations
-    const fetchSimulations = useCallback(async () => {
-        const currentRequest = ++requestId.current;
-
+    const fetchSimulations = useCallback(async (currentRequest) => {
         setLoading(true);
         setError("");
 
@@ -377,10 +396,13 @@ export default function DiscoverPage() {
     }, [page, search, category, sort]);
 
     useEffect(() => {
-        fetchSimulations();
+        const currentRequest = ++requestId.current;
+        const timeout = window.setTimeout(() => {
+            void fetchSimulations(currentRequest);
+        }, 0);
 
         return () => {
-            requestId.current++;
+            window.clearTimeout(timeout);
         };
     }, [fetchSimulations]);
 

@@ -12,7 +12,11 @@ import { useAuth } from "@/context/AuthContext";
 
 const SocketContext = createContext(null);
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL;
+const SOCKET_URL =
+  process.env.NEXT_PUBLIC_SOCKET_URL ||
+  process.env.NEXT_PUBLIC_BACKEND_URL ||
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/?$/, "") ||
+  "http://localhost:5000";
 
 export function SocketProvider({ children }) {
   const { accessToken, loading } = useAuth();
@@ -22,8 +26,6 @@ export function SocketProvider({ children }) {
 
   useEffect(() => {
     if (loading || !accessToken) {
-      setSocket(null);
-      setConnected(false);
       return;
     }
 
@@ -34,13 +36,14 @@ export function SocketProvider({ children }) {
       },
       transports: ["websocket"],
     });
-
     socketInstance.on("connect", () => {
+      setSocket(socketInstance);
       setConnected(true);
     });
 
     socketInstance.on("disconnect", () => {
       setConnected(false);
+      setSocket(null);
     });
 
     socketInstance.on("connect_error", (error) => {
@@ -49,12 +52,8 @@ export function SocketProvider({ children }) {
 
     socketInstance.connect();
 
-    setSocket(socketInstance);
-
     return () => {
       socketInstance.disconnect();
-      setSocket(null);
-      setConnected(false);
     };
   }, [accessToken, loading]);
 
@@ -62,7 +61,7 @@ export function SocketProvider({ children }) {
     <SocketContext.Provider
       value={{
         socket,
-        connected,
+        connected: connected && Boolean(socket) && Boolean(accessToken),
       }}
     >
       {children}

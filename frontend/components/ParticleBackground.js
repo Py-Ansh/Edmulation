@@ -98,34 +98,6 @@ export default function ParticleBackground() {
                 },
             },
 
-            interactivity: {
-                detectsOn: "window",
-
-                events: {
-                    onHover: {
-                        enable: true,
-                        mode: "grab",
-                    },
-
-                    onClick: {
-                        enable: true,
-                        mode: "push",
-                    },
-                },
-
-                modes: {
-                    grab: {
-                        distance: 180,
-                        links: {
-                            opacity: 0.8,
-                        },
-                    },
-
-                    push: {
-                        quantity: 4,
-                    },
-                },
-            },
         }),
         []
     );

@@ -348,6 +348,7 @@ export default function SimulationClient({ slug }) {
                     }
                 >
                     <MemoizedSidebarChat
+                        key={slug}
                         slug={slug}
                         onClose={() => setChatOpen(false)}
                     />

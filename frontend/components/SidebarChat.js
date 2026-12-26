@@ -499,8 +499,6 @@ export default function SidebarChat({ slug, onClose }) {
     useEffect(() => {
         if (!socket || !connected || !slug) return;
 
-        setMessages([]);
-        setSending(false);
         pendingRequestRef.current = null;
 
         const handleHistory = (data) => {

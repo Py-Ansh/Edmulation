@@ -24,10 +24,7 @@ export default function Dashboard() {
     useEffect(() => {
         if (authLoading) return;
 
-        if (!user || !accessToken) {
-            setLoadingSimulations(false);
-            return;
-        }
+        if (!user || !accessToken) return;
 
         let active = true;
 
@@ -210,7 +207,7 @@ export default function Dashboard() {
                     </span>
                 </div>
 
-                {loadingSimulations ? (
+                {loadingSimulations && accessToken ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                         {[1, 2, 3, 4].map((item) => (
                             <div
