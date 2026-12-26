@@ -1,5 +1,40 @@
 const mongoose = require('mongoose');
 
+const SimulationVersionSchema = new mongoose.Schema(
+    {
+        version: {
+            type: Number,
+            required: true,
+            min: 1,
+        },
+        htmlContent: {
+            type: String,
+            required: true,
+        },
+        instruction: {
+            type: String,
+            trim: true,
+            maxlength: 2000,
+            default: 'Initial version',
+        },
+        renderMode: {
+            type: String,
+            enum: ['2d', 'both', '3d'],
+            default: 'both',
+        },
+        model: {
+            type: String,
+            trim: true,
+            default: null,
+        },
+        createdAt: {
+            type: Date,
+            default: Date.now,
+        },
+    },
+    { _id: false }
+);
+
 const SimulationSchema = new mongoose.Schema({
     name: {
         type: String,
@@ -16,6 +51,15 @@ const SimulationSchema = new mongoose.Schema({
     htmlContent: {
         type: String,
         required: true,
+    },
+    currentVersion: {
+        type: Number,
+        default: 1,
+        min: 1,
+    },
+    versions: {
+        type: [SimulationVersionSchema],
+        default: [],
     },
     userId: {
         type: mongoose.Schema.Types.ObjectId,

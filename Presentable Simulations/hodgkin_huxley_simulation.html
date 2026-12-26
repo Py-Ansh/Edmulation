@@ -1,0 +1,2470 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <!-- Tailwind CSS v4 + Inter & JetBrains Mono -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/400.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/600.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.1/500.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" crossorigin="anonymous"></script>
+
+  <!-- Chart.js 4.6.3 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+
+  <!-- KaTeX 0.19.1 + mhchem -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/mhchem.min.js" crossorigin="anonymous"></script>
+
+  <!-- Three.js r187 + OrbitControls + RoomEnvironment -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE_NS from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    window.THREE = Object.assign({}, THREE_NS, { OrbitControls, RoomEnvironment });
+  </script>
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: 'Inter', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+  </style>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hodgkin-Huxley Studio — Neuron Axon Action Potential</title>
+
+  <style>
+    * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+    input[type="range"].sim-slider {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      border-radius: 9999px; outline: none; cursor: pointer;
+      background: linear-gradient(to right, #38bdf8 var(--pct, 50%), rgba(255, 255, 255, 0.12) var(--pct, 50%));
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+      border-radius: 9999px; background: #38bdf8; border: 2px solid #09090b;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0, 0, 0, 0.6);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+    }
+    input[type="range"].sim-slider::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 9999px; background: #38bdf8;
+      border: 2px solid #09090b; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+      transition: transform 0.12s ease;
+    }
+    .viewport-stage {
+      position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%;
+      height: clamp(360px, 60vh, 560px); min-height: 280px; overflow: hidden;
+    }
+    @media (max-width: 768px) { .viewport-stage { height: clamp(260px, 46vh, 380px); } }
+    .chart-wrap { position: relative; height: 256px; width: 100%; }
+  </style>
+</head>
+<body class="bg-[#050507] text-zinc-100 font-sans antialiased overflow-x-hidden selection:bg-sky-500/30">
+
+  <!-- Sticky Instrument Header -->
+  <header class="sticky top-0 z-40 min-h-16 border-b border-white/[0.07] bg-[#050507]/90 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-4 px-5 py-3 lg:px-8">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-emerald-400">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="2 14 7 14 10 4 13 20 16 11 19 14 22 14"></polyline>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-3">
+            <h1 class="truncate text-base font-semibold tracking-tight text-zinc-50">
+              Hodgkin-Huxley Action Potential Studio
+            </h1>
+            <span id="status-pill" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
+              <span id="status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              <span id="status-text">Running</span>
+            </span>
+          </div>
+          <p class="hidden truncate text-xs text-zinc-400 mt-0.5 sm:block">
+            1D Cable Propagation · Voltage-Gated Na⁺ / K⁺ Channels &amp; Refractory Dynamics
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- 3D | 2D Segmented Toggle -->
+        <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" role="group" aria-label="Viewport Mode">
+          <button id="btn-mode-3d" type="button" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30">
+            3D Axon
+          </button>
+          <button id="btn-mode-2d" type="button" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent">
+            2D Membrane
+          </button>
+        </div>
+
+        <div class="hidden h-5 w-px bg-white/[0.08] sm:block"></div>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-export-png" type="button" title="Download PNG Snapshot" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <path d="m21 15-5-5L5 21"></path>
+            </svg>
+            <span>PNG</span>
+          </button>
+
+          <button id="btn-export-csv" type="button" title="Download Electrophysiology CSV" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>CSV</span>
+          </button>
+
+          <button id="btn-fullscreen" type="button" title="Toggle Fullscreen" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span class="hidden sm:inline">Fullscreen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Spacious Workspace Grid -->
+  <main class="mx-auto grid max-w-[1720px] grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-8 lg:px-8 lg:py-8">
+
+    <!-- Left Sticky Controls Sidebar -->
+    <aside class="flex flex-col gap-5 lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto lg:pr-1.5">
+
+      <!-- Presets Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-3.5 flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Protocols</h2>
+          <span id="active-preset-badge" class="truncate max-w-[155px] rounded-full bg-sky-500/15 border border-sky-400/20 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">Single Spike</span>
+        </div>
+        <div id="preset-grid" class="grid grid-cols-2 gap-2"></div>
+      </section>
+
+      <!-- Parameters Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Biophysics Parameters</h2>
+          <span class="text-[11px] text-zinc-500">mV / mS / ms</span>
+        </div>
+        <div id="slider-container" class="flex flex-col gap-5"></div>
+      </section>
+
+      <!-- Pharmacology & Display Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <h2 class="mb-3.5 text-xs font-semibold uppercase tracking-widest text-zinc-400">Pharmacology &amp; Display</h2>
+        <div id="toggle-container" class="flex flex-col gap-5"></div>
+
+        <div class="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/[0.07] pt-4">
+          <button id="btn-save-settings" type="button" class="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/20">
+            Save Setup
+          </button>
+          <button id="btn-restore-defaults" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/70 px-3 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700/80 hover:text-white">
+            Reset All
+          </button>
+        </div>
+        <p id="settings-feedback" class="mt-2 min-h-[16px] text-center font-mono text-[11px] text-emerald-400"></p>
+      </section>
+    </aside>
+
+    <!-- Right Main Instrumentation Column -->
+    <div class="flex min-w-0 flex-col gap-6">
+
+      <!-- 1. Viewport Card (Unobstructed Stage + Unified Control Dock) -->
+      <section id="viewport-card" class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] overflow-hidden">
+        <!-- Strictly Unobstructed Canvas Stage -->
+        <div class="viewport-stage bg-[#070a10]">
+          <div id="view-3d" class="h-full w-full"></div>
+          <canvas id="view-2d" class="hidden h-full w-full block"></canvas>
+        </div>
+
+        <!-- Unified Control & Camera Dock -->
+        <div class="border-t border-white/[0.08] bg-zinc-950/80 px-5 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <!-- Playback Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-play-pause" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-sky-400">
+                <span id="play-icon">❚❚</span>
+                <span id="play-label">Pause</span>
+              </button>
+              <button id="btn-step" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Step
+              </button>
+              <button id="btn-reset" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Reset
+              </button>
+              <button id="btn-replay" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Replay
+              </button>
+
+              <!-- Speed Multiplier Pills -->
+              <div class="ml-1 inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="speed-pills">
+                <button type="button" data-speed="0.25" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.25×</button>
+                <button type="button" data-speed="0.5" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.5×</button>
+                <button type="button" data-speed="1" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors">1×</button>
+                <button type="button" data-speed="2" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">2×</button>
+                <button type="button" data-speed="4" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">4×</button>
+              </div>
+            </div>
+
+            <!-- 3D Camera Presets & Follow Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="cam-pills">
+                <button type="button" data-cam="default" class="rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors">Default</button>
+                <button type="button" data-cam="side" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Side</button>
+                <button type="button" data-cam="front" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Front</button>
+                <button type="button" data-cam="top" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Top</button>
+                <button type="button" data-cam="follow" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Follow</button>
+              </div>
+
+              <button id="btn-autofollow" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Auto-Follow: Off
+              </button>
+              <button id="btn-reset-cam" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Reset View
+              </button>
+            </div>
+          </div>
+
+          <!-- Spacious Vector & Channel Legend Strip -->
+          <div class="mt-3.5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.06] pt-3 text-xs text-zinc-400">
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Na⁺ Channels &amp; Influx</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-cyan-400"></span>K⁺ Channels &amp; Efflux</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>Depolarization Wave</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-rose-400"></span>Absolute Refractory</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-violet-400"></span>Relative Refractory</span>
+            <span class="ml-auto hidden font-mono text-[11px] text-zinc-500 xl:inline">Drag to orbit · Scroll to zoom</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Live Telemetry Strip (Spacious 8-Readout Instrument Panel) -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Recording Electrode Telemetry</h2>
+          <span class="font-mono text-[11px] text-zinc-500">Probe at x = 3.8 mm · 64 Cable Compartments</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-4">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Elapsed Time</div>
+            <div id="tel-t" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">0.00 ms</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Membrane Potential V<sub>m</sub></div>
+            <div id="tel-vm" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-emerald-300">-65.0 mV</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Slope dV<sub>m</sub>/dt</div>
+            <div id="tel-dvdt" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-sky-300">0.0 mV/ms</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Gating (m, h, n)</div>
+            <div id="tel-gates" class="mt-2 font-mono text-xs font-medium tabular-nums text-violet-300 sm:text-sm">0.05 / 0.60 / 0.32</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Sodium Current I<sub>Na</sub></div>
+            <div id="tel-ina" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-amber-300">0.0 μA/cm²</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Potassium Current I<sub>K</sub></div>
+            <div id="tel-ik" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-cyan-300">0.0 μA/cm²</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Na⁺ Open Prob m³h</div>
+            <div id="tel-pna" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-amber-200">0.000</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Membrane State</div>
+            <div id="tel-phase" class="mt-2 font-sans text-sm font-semibold text-zinc-100">Resting</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Four Analytical Summary Metric Cards -->
+      <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Peak Overshoot</span>
+            <span class="rounded-md bg-emerald-500/10 border border-emerald-400/20 px-2 py-0.5 font-mono text-[11px] text-emerald-300">V<sub>peak</sub></span>
+          </div>
+          <div id="card-peak" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">-65.0 mV</div>
+          <div id="card-peak-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Awaiting suprathreshold spike</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Conduction Velocity</span>
+            <span class="rounded-md bg-sky-500/10 border border-sky-400/20 px-2 py-0.5 font-mono text-[11px] text-sky-300">v<sub>cond</sub></span>
+          </div>
+          <div id="card-vel" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0.00 m/s</div>
+          <div id="card-vel-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Measured across axon cable</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Spike Count &amp; Rate</span>
+            <span class="rounded-md bg-amber-500/10 border border-amber-400/20 px-2 py-0.5 font-mono text-[11px] text-amber-300">Hz</span>
+          </div>
+          <div id="card-spikes" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0 spikes</div>
+          <div id="card-spikes-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Temperature factor φ = 1.00×</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">After-Hyperpolarization</span>
+            <span class="rounded-md bg-violet-500/10 border border-violet-400/20 px-2 py-0.5 font-mono text-[11px] text-violet-300">V<sub>min</sub></span>
+          </div>
+          <div id="card-ahp" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">-65.0 mV</div>
+          <div id="card-ahp-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Driven by persistent K⁺ efflux</div>
+        </div>
+      </section>
+
+      <!-- 4. Four Synchronized Real-Time Linear-Axis Chart.js Graphs -->
+      <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Membrane Potential V<sub>m</sub>(t)</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Action potential waveform at proximal stimulus &amp; recording electrode</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">mV vs ms</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-vm"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Gating Variables (m, h, n)</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Na⁺ activation (m), Na⁺ inactivation (h), and K⁺ activation (n)</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">0 to 1</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-gates"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Ionic Currents (I<sub>Na</sub>, I<sub>K</sub>)</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Inward depolarizing Na⁺ current (negative) vs. outward K⁺ current (positive)</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">μA/cm²</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-currents"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Phase Plane (dV/dt vs. V<sub>m</sub>)</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Action potential limit-cycle loop showing rapid upstroke &amp; repolarization</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">mV/ms vs mV</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-phase"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Comparison Mode Table -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Electrophysiology Run Comparison</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Record stimulus protocols, channel blockers, peak overshoot, and conduction speeds.</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button id="btn-record-run" type="button" class="rounded-xl border border-sky-400/30 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/25">
+              + Record Run
+            </button>
+            <button id="btn-clear-runs" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/80 px-3.5 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white">
+              Clear Runs
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-white/[0.06] bg-zinc-950/40">
+          <table class="w-full text-left font-mono text-xs">
+            <thead>
+              <tr class="border-b border-white/[0.08] bg-zinc-950/60 text-[11px] text-zinc-400">
+                <th class="px-4 py-3 font-medium">#</th>
+                <th class="px-4 py-3 font-sans font-medium">Protocol</th>
+                <th class="px-4 py-3 font-medium">I<sub>stim</sub> (μA/cm²)</th>
+                <th class="px-4 py-3 font-medium">g<sub>Na</sub> / g<sub>K</sub></th>
+                <th class="px-4 py-3 font-medium">Temp (°C)</th>
+                <th class="px-4 py-3 font-medium">V<sub>peak</sub> (mV)</th>
+                <th class="px-4 py-3 font-medium">V<sub>min</sub> (mV)</th>
+                <th class="px-4 py-3 font-medium">v<sub>cond</sub> (m/s)</th>
+                <th class="px-4 py-3 font-medium">Spikes</th>
+                <th class="px-4 py-3 font-sans font-medium">Modifiers</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-tbody" class="divide-y divide-white/[0.05] text-zinc-200">
+              <tr>
+                <td colspan="10" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">
+                  No runs recorded yet. Click "Record Run" to snapshot the current axon experiment.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. KaTeX Governing Equations Grid -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Governing Hodgkin-Huxley Cable Equations</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">1952 giant squid axon biophysical model integrated with Rush-Larsen gating &amp; 1D cable diffusion.</p>
+          </div>
+          <span class="rounded-md bg-zinc-950/80 border border-white/[0.07] px-2.5 py-1 font-mono text-[11px] text-zinc-400">mV · ms · mS/cm² · μA/cm²</span>
+        </div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-emerald-300">1. Membrane Cable Current Balance</div>
+            <div id="eq-1" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-amber-300">2. Voltage-Gated Ionic Currents</div>
+            <div id="eq-2" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-violet-300">3. First-Order Gating Kinetics</div>
+            <div id="eq-3" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-sky-300">4. Sodium Activation Rate Functions</div>
+            <div id="eq-4" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-cyan-300">5. Potassium Activation &amp; Na⁺ Inactivation</div>
+            <div id="eq-5" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-rose-300">6. Q₁₀ Temperature Scaling &amp; Nernst Equilibrium</div>
+            <div id="eq-6" class="text-zinc-100"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. HELPERS (Strict fmt / clamp / procedural textures / sprites / slider)
+  // =========================================================================
+  const fmt = (v, d = 2, fallback = '0.00') => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toFixed(d) : fallback;
+  };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+
+  function makeCanvasTexture(width, height, drawFn, repeatX = 1, repeatY = 1) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    drawFn(ctx, width, height);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeLabelSprite(initialText, options = {}) {
+    const w = options.width || 340;
+    const h = options.height || 66;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const redraw = (text, accent = options.accent || '#38bdf8') => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(8, 11, 18, 0.88)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      const r = 14;
+      ctx.beginPath();
+      ctx.moveTo(r, 4);
+      ctx.lineTo(w - r, 4);
+      ctx.quadraticCurveTo(w - 4, 4, w - 4, r);
+      ctx.lineTo(w - 4, h - r);
+      ctx.quadraticCurveTo(w - 4, h - 4, w - r, h - 4);
+      ctx.lineTo(r, h - 4);
+      ctx.quadraticCurveTo(4, h - 4, 4, h - r);
+      ctx.lineTo(4, r);
+      ctx.quadraticCurveTo(4, 4, r, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f4f4f5';
+      ctx.font = options.font || '600 22px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h / 2 + 1);
+      tex.needsUpdate = true;
+    };
+
+    redraw(initialText);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    const scaleX = options.scaleX || 1.65;
+    sprite.scale.set(scaleX, scaleX * (h / w), 1);
+    sprite.userData.redraw = redraw;
+    return sprite;
+  }
+
+  function updateSliderTrack(inputEl) {
+    const min = Number(inputEl.min);
+    const max = Number(inputEl.max);
+    const val = Number(inputEl.value);
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    inputEl.style.setProperty('--pct', pct + '%');
+  }
+
+  // =========================================================================
+  // 2. DEFAULT_PARAMS, PRESETS (8 Distinct Electrophysiology Protocols), PARAMS
+  // =========================================================================
+  const STORAGE_KEY = 'hodgkin_huxley_studio_v1';
+
+  const DEFAULT_PARAMS = {
+    iStim: 36.0,
+    pulseDur: 1.4,
+    pulseGap: 14.0,
+    gNa: 120.0,
+    gK: 36.0,
+    gL: 0.3,
+    tempC: 8.0,
+    axialD: 2.2,
+    continuousStim: false,
+    pairedPulse: false,
+    blockTTX: false,
+    blockTEA: false,
+    myelinated: false,
+    showIonFlux: true,
+    showRefractory: true,
+    showChannels: true
+  };
+
+  const PRESETS = [
+    {
+      id: 'single_spike',
+      name: 'Single Spike',
+      shortDesc: 'Classic propagating AP',
+      params: {
+        iStim: 36.0, pulseDur: 1.4, pulseGap: 14.0, gNa: 120.0, gK: 36.0, gL: 0.3,
+        tempC: 8.0, axialD: 2.2,
+        continuousStim: false, pairedPulse: false, blockTTX: false, blockTEA: false,
+        myelinated: false, showIonFlux: true, showRefractory: true, showChannels: true
+      }
+    },
+    {
+      id: 'tonic_firing',
+      name: 'Tonic Firing',
+      shortDesc: 'Sustained spike train',
+      params: {
+        iStim: 24.0, pulseDur: 1.4, pulseGap: 14.0, gNa: 120.0, gK: 36.0, gL: 0.3,
+        tempC: 10.0, axialD: 2.2,
+        continuousStim: true, pairedPulse: false, blockTTX: false, blockTEA: false,
+        myelinated: false, showIonFlux: true, showRefractory: true, showChannels: true
+      }
+    },
+    {
+      id: 'subthreshold',
+      name: 'Subthreshold',
+      shortDesc: 'Passive decay, no spike',
+      params: {
+        iStim: 4.5, pulseDur: 1.0, pulseGap: 14.0, gNa: 120.0, gK: 36.0, gL: 0.3,
+        tempC: 8.0, axialD: 2.2,
+        continuousStim: false, pairedPulse: false, blockTTX: false, blockTEA: false,
+        myelinated: false, showIonFlux: true, showRefractory: true, showChannels: true
+      }
+    },
+    {
+      id: 'paired_refractory',
+      name: 'Refractory Test',
+      shortDesc: 'Paired pulse (2nd blocked)',
+      params: {
+        iStim: 36.0, pulseDur: 1.4, pulseGap: 5.5, gNa: 120.0, gK: 36.0, gL: 0.3,
+        tempC: 8.0, axialD: 2.2,
+        continuousStim: false, pairedPulse: true, blockTTX: false, blockTEA: false,
+        myelinated: false, showIonFlux: true, showRefractory: true, showChannels: true
+      }
+    },
+    {
+      id: 'ttx_blocker',
+      name: 'TTX Na⁺ Block',
+      shortDesc: 'Pufferfish toxin silence',
+      params: {
+        iStim: 40.0, pulseDur: 1.5, pulseGap: 14.0, gNa: 120.0, gK: 36.0, gL: 0.3,
+        tempC: 8.0, axialD: 2.2,
+        continuousStim: false, pairedPulse: false, blockTTX: true, blockTEA: false,
+        myelinated: false, showIonFlux: true, showRefractory: true, showChannels: true
+      }
+    },
+    {
+      id: 'tea_blocker',
+      name: 'TEA K⁺ Block',
+      shortDesc: 'Prolonged wide spike',
+      params: {
+        iStim: 36.0, pulseDur: 1.4, pulseGap: 14.0, gNa: 120.0, gK: 36.0, gL: 0.3,
+        tempC: 8.0, axialD: 2.2,
+        continuousStim: false, pairedPulse: false, blockTTX: false, blockTEA: true,
+        myelinated: false, showIonFlux: true, showRefractory: true, showChannels: true
+      }
+    },
+    {
+      id: 'myelinated_fast',
+      name: 'Myelinated Fast',
+      shortDesc: 'High-speed conduction',
+      params: {
+        iStim: 38.0, pulseDur: 1.2, pulseGap: 14.0, gNa: 120.0, gK: 36.0, gL: 0.3,
+        tempC: 12.0, axialD: 3.6,
+        continuousStim: true, pairedPulse: false, blockTTX: false, blockTEA: false,
+        myelinated: true, showIonFlux: true, showRefractory: true, showChannels: true
+      }
+    },
+    {
+      id: 'warm_burst',
+      name: 'Warm Rapid AP',
+      shortDesc: '18 °C accelerated gates',
+      params: {
+        iStim: 30.0, pulseDur: 1.0, pulseGap: 10.0, gNa: 135.0, gK: 40.0, gL: 0.3,
+        tempC: 18.0, axialD: 2.5,
+        continuousStim: true, pairedPulse: false, blockTTX: false, blockTEA: false,
+        myelinated: false, showIonFlux: true, showRefractory: true, showChannels: true
+      }
+    }
+  ];
+
+  let PARAMS = Object.assign({}, DEFAULT_PARAMS);
+  let activePresetName = PRESETS[0].name;
+
+  // =========================================================================
+  // 3. PURE HODGKIN-HUXLEY 1D CABLE KERNEL (ZERO DOM / THREE CALLS)
+  // =========================================================================
+  const AXON = {
+    N: 64,
+    LENGTH_MM: 10.0,
+    PROBE_IDX: 24,
+    PROBE2_IDX: 48,
+    E_NA: 50.0,
+    E_K: -77.0,
+    E_L: -54.387,
+    C_M: 1.0,
+    FIXED_DT: 0.02
+  };
+
+  function hhRates(V) {
+    // Exact Hodgkin-Huxley (1952) rate functions with L'Hopital singularity guards
+    const dM = V + 40.0;
+    const am = Math.abs(dM) < 1e-4 ? 1.0 : (0.1 * dM) / (1.0 - Math.exp(-dM / 10.0));
+    const bm = 4.0 * Math.exp(-(V + 65.0) / 18.0);
+
+    const ah = 0.07 * Math.exp(-(V + 65.0) / 20.0);
+    const bh = 1.0 / (1.0 + Math.exp(-(V + 35.0) / 10.0));
+
+    const dN = V + 55.0;
+    const an = Math.abs(dN) < 1e-4 ? 0.1 : (0.01 * dN) / (1.0 - Math.exp(-dN / 10.0));
+    const bn = 0.125 * Math.exp(-(V + 65.0) / 80.0);
+
+    return { am, bm, ah, bh, an, bn };
+  }
+
+  function getEffectiveParams(p) {
+    const gNaEff = p.blockTTX ? p.gNa * 0.12 : p.gNa;
+    const gKEff = p.blockTEA ? p.gK * 0.22 : p.gK;
+    const phi = Math.pow(3.0, (p.tempC - 6.3) / 10.0);
+    const Dax = p.myelinated ? p.axialD * 2.1 : p.axialD;
+    const CmEff = p.myelinated ? 0.72 : AXON.C_M;
+    return { gNaEff, gKEff, gLEff: p.gL, phi, Dax, CmEff };
+  }
+
+  function getStimCurrent(t, p) {
+    if (p.continuousStim) {
+      return t >= 1.0 ? p.iStim : 0.0;
+    }
+    // Pulse 1 starts at t = 1.0 ms
+    if (t >= 1.0 && t <= 1.0 + p.pulseDur) return p.iStim;
+    // Optional Pulse 2 for refractory period demonstration
+    if (p.pairedPulse) {
+      const t2 = 1.0 + p.pulseGap;
+      if (t >= t2 && t <= t2 + p.pulseDur) return p.iStim;
+    }
+    return 0.0;
+  }
+
+  function createInitialState(p) {
+    const N = AXON.N;
+    const V = new Float64Array(N);
+    const m = new Float64Array(N);
+    const h = new Float64Array(N);
+    const n = new Float64Array(N);
+    const dVdt = new Float64Array(N);
+    const INa = new Float64Array(N);
+    const IK = new Float64Array(N);
+
+    const V0 = -65.0;
+    const r0 = hhRates(V0);
+    const m0 = r0.am / (r0.am + r0.bm);
+    const h0 = r0.ah / (r0.ah + r0.bh);
+    const n0 = r0.an / (r0.an + r0.bn);
+
+    for (let i = 0; i < N; i++) {
+      V[i] = V0;
+      m[i] = m0;
+      h[i] = h0;
+      n[i] = n0;
+    }
+
+    return {
+      V, m, h, n, dVdt, INa, IK,
+      t: 0.0,
+      peakVm: V0,
+      minVm: V0,
+      spikeCount: 0,
+      aboveZero: false,
+      tCross1: -1,
+      tCross2: -1,
+      condVelMs: 0.0,
+      lastWaveX: 0.0,
+      halted: false
+    };
+  }
+
+  function stepPhysics(state, p, dt) {
+    const N = AXON.N;
+    const eff = getEffectiveParams(p);
+    const { gNaEff, gKEff, gLEff, phi, Dax, CmEff } = eff;
+    const Iinj = getStimCurrent(state.t, p);
+
+    const V = state.V;
+    const m = state.m;
+    const h = state.h;
+    const n = state.n;
+
+    // Rush-Larsen exponential Euler for gating variables (unconditionally stable)
+    for (let i = 0; i < N; i++) {
+      const r = hhRates(V[i]);
+      const km = phi * (r.am + r.bm);
+      const kh = phi * (r.ah + r.bh);
+      const kn = phi * (r.an + r.bn);
+      const minf = r.am / (r.am + r.bm);
+      const hinf = r.ah / (r.ah + r.bh);
+      const ninf = r.an / (r.an + r.bn);
+
+      m[i] = minf + (m[i] - minf) * Math.exp(-km * dt);
+      h[i] = hinf + (h[i] - hinf) * Math.exp(-kh * dt);
+      n[i] = ninf + (n[i] - ninf) * Math.exp(-kn * dt);
+    }
+
+    // 2-stage midpoint integration for membrane potential V along 1D cable
+    const k1 = new Float64Array(N);
+    const Vmid = new Float64Array(N);
+
+    for (let i = 0; i < N; i++) {
+      const vL = i > 0 ? V[i - 1] : V[0];
+      const vR = i < N - 1 ? V[i + 1] : V[N - 1];
+      const diff = Dax * (vL - 2.0 * V[i] + vR);
+      const stim = i < 3 ? Iinj : 0.0;
+      const ina = gNaEff * m[i] * m[i] * m[i] * h[i] * (V[i] - AXON.E_NA);
+      const ik = gKEff * n[i] * n[i] * n[i] * n[i] * (V[i] - AXON.E_K);
+      const il = gLEff * (V[i] - AXON.E_L);
+      k1[i] = (diff + stim - ina - ik - il) / CmEff;
+      Vmid[i] = V[i] + 0.5 * dt * k1[i];
+    }
+
+    const IinjMid = getStimCurrent(state.t + 0.5 * dt, p);
+    for (let i = 0; i < N; i++) {
+      const vL = i > 0 ? Vmid[i - 1] : Vmid[0];
+      const vR = i < N - 1 ? Vmid[i + 1] : Vmid[N - 1];
+      const diff = Dax * (vL - 2.0 * Vmid[i] + vR);
+      const stim = i < 3 ? IinjMid : 0.0;
+      const ina = gNaEff * m[i] * m[i] * m[i] * h[i] * (Vmid[i] - AXON.E_NA);
+      const ik = gKEff * n[i] * n[i] * n[i] * n[i] * (Vmid[i] - AXON.E_K);
+      const il = gLEff * (Vmid[i] - AXON.E_L);
+      const slope = (diff + stim - ina - ik - il) / CmEff;
+      V[i] += dt * slope;
+      state.dVdt[i] = slope;
+      state.INa[i] = ina;
+      state.IK[i] = ik;
+    }
+
+    state.t += dt;
+
+    // Track probe metrics & conduction velocity between PROBE_IDX and PROBE2_IDX
+    const vp = V[AXON.PROBE_IDX];
+    const vp2 = V[AXON.PROBE2_IDX];
+    if (vp > state.peakVm) state.peakVm = vp;
+    if (vp < state.minVm) state.minVm = vp;
+
+    if (!state.aboveZero && vp > 0.0) {
+      state.aboveZero = true;
+      state.spikeCount++;
+      state.tCross1 = state.t;
+    } else if (state.aboveZero && vp < -20.0) {
+      state.aboveZero = false;
+    }
+
+    if (state.tCross1 > 0 && vp2 > 0.0 && state.t > state.tCross1 + 0.05) {
+      const dtTravel = state.t - state.tCross1;
+      if (dtTravel > 0.05 && dtTravel < 40.0) {
+        const distMm = ((AXON.PROBE2_IDX - AXON.PROBE_IDX) / (N - 1)) * AXON.LENGTH_MM;
+        state.condVelMs = distMm / dtTravel; // mm/ms == m/s!
+        state.tCross1 = -1;
+      }
+    }
+  }
+
+  function classifyPhase(vm, dvdt, hVal, nVal) {
+    if (vm > -45 && dvdt > 5) return 'Depolarizing';
+    if (vm > 0) return 'Peak Overshoot';
+    if (vm > -58 && dvdt < -5) return 'Repolarizing';
+    if (hVal < 0.28) return 'Abs. Refractory';
+    if (vm < -67.5 || nVal > 0.44) return 'Hyperpolarized';
+    return 'Resting';
+  }
+
+  function computeDerived(state, p) {
+    const idx = AXON.PROBE_IDX;
+    const eff = getEffectiveParams(p);
+    const vm = state.V[idx];
+    const dvdt = state.dVdt[idx];
+    const mVal = state.m[idx];
+    const hVal = state.h[idx];
+    const nVal = state.n[idx];
+    const ina = state.INa[idx];
+    const ik = state.IK[idx];
+    const pNa = mVal * mVal * mVal * hVal;
+    const phaseLabel = classifyPhase(vm, dvdt, hVal, nVal);
+
+    // Find spatial peak of depolarization wave along axon for Auto-Follow
+    let maxIdx = idx, maxV = -999;
+    for (let i = 0; i < AXON.N; i++) {
+      if (state.V[i] > maxV) { maxV = state.V[i]; maxIdx = i; }
+    }
+    const waveFrac = maxV > -50 ? (maxIdx / (AXON.N - 1)) : (idx / (AXON.N - 1));
+
+    return {
+      vm, dvdt, mVal, hVal, nVal, ina, ik, pNa,
+      vmStim: state.V[1],
+      phaseLabel,
+      phi: eff.phi,
+      gNaEff: eff.gNaEff,
+      gKEff: eff.gKEff,
+      waveFrac
+    };
+  }
+
+  // Global runtime state
+  let STATE = createInitialState(PARAMS);
+  let HISTORY = [];
+  const MAX_HISTORY = 800;
+
+  let isRunning = true;
+  let playbackSpeed = 1.0;
+  let viewMode = '3d';
+  let autoFollow = false;
+  let currentCamPreset = 'default';
+  let accumulator = 0.0;
+  let historyTimer = 0.0;
+  let lastFrameTime = performance.now();
+  let comparedRuns = [];
+
+  // =========================================================================
+  // 4. THREE.JS r187 STUDIO 3D MODULE (Axon, Na+/K+ Channels & Glowing Wave)
+  // =========================================================================
+  const AXON_LEN_W = 10.4;
+  const AXON_RAD_W = 1.12;
+  const AXON_Y = 2.65;
+
+  const scene3D = {
+    initialized: false,
+    container: null,
+    renderer: null,
+    scene: null,
+    camera: null,
+    controls: null,
+    membraneMesh: null,
+    membraneColAttr: null,
+    coreWaveMesh: null,
+    coreColAttr: null,
+    naChannels: [],
+    kChannels: [],
+    myelinGroup: null,
+    naParticles: null,
+    naPartData: [],
+    kParticles: null,
+    kPartData: [],
+    probeSprite: null,
+    lastSpriteUpdate: 0
+  };
+
+  function voltageToRGB(vm, out) {
+    // Smooth dark-slate resting -> electric sky threshold -> glowing amber/emerald peak -> violet hyperpol
+    if (vm < -65.5) {
+      const u = clamp((-65.5 - vm) / 12.0, 0, 1);
+      out.r = 0.09 + 0.45 * u;
+      out.g = 0.15 + 0.05 * u;
+      out.b = 0.28 + 0.58 * u;
+    } else if (vm < -20.0) {
+      const u = clamp((vm + 65.5) / 45.5, 0, 1);
+      out.r = 0.09 + 0.14 * u;
+      out.g = 0.15 + 0.65 * u;
+      out.b = 0.28 + 0.68 * u;
+    } else {
+      const u = clamp((vm + 20.0) / 55.0, 0, 1);
+      out.r = 0.23 + 0.77 * u;
+      out.g = 0.80 + 0.12 * u;
+      out.b = 0.96 - 0.72 * u;
+    }
+  }
+
+  function init3D() {
+    if (scene3D.initialized || typeof window.THREE === 'undefined') return;
+    const container = document.getElementById('view-3d');
+    scene3D.container = container;
+
+    const w = Math.max(container.clientWidth, 320);
+    const h = Math.max(container.clientHeight, 280);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070a10);
+    scene.fog = new THREE.FogExp2(0x070a10, 0.016);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.75;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 120);
+    camera.position.set(1.2, 5.2, 8.8);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.minDistance = 2.8;
+    controls.maxDistance = 26.0;
+    controls.target.set(0, AXON_Y, 0);
+    controls.update();
+
+    // 3-Point Studio Lighting
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0e131e, 0.55);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.2);
+    keyLight.position.set(8.0, 14.0, 9.0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 36;
+    keyLight.shadow.camera.left = -8.5;
+    keyLight.shadow.camera.right = 8.5;
+    keyLight.shadow.camera.top = 7;
+    keyLight.shadow.camera.bottom = -6;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
+    rimLight.position.set(-9.0, 7.0, -9.5);
+    scene.add(rimLight);
+
+    // Procedural Studio Bench & Lipid Membrane Textures
+    const benchTex = makeCanvasTexture(512, 512, (ctx, cw, ch) => {
+      ctx.fillStyle = '#0d121c';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= cw; i += 32) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i <= cw; i += 128) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(3, 6, 12, 0.65)';
+      for (let y = 32; y < ch; y += 64) {
+        for (let x = 32; x < cw; x += 64) {
+          ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }, 10, 10);
+
+    const scaleTex = makeCanvasTexture(1024, 128, (ctx, cw, ch) => {
+      ctx.fillStyle = '#141a26';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(2, 2, cw - 4, ch - 4);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 22px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      for (let mm = 0; mm <= 10; mm++) {
+        const x = 44 + (mm / 10) * (cw - 88);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 42); ctx.stroke();
+        ctx.fillText(mm + ' mm', x, 88);
+      }
+    }, 1, 1);
+
+    // 1. Dark Studio Electrophysiology Stage at Y = 0
+    const bench = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 46),
+      new THREE.MeshStandardMaterial({ map: benchTex, roughness: 0.72, metalness: 0.18 })
+    );
+    bench.rotation.x = -Math.PI / 2;
+    bench.position.y = 0;
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.42, metalness: 0.78 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xb8c4d4, roughness: 0.24, metalness: 0.9 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe, roughness: 0.08, metalness: 0.0,
+      transmission: 0.85, thickness: 0.3, ior: 1.48, clearcoat: 1.0,
+      transparent: true, opacity: 0.35
+    });
+
+    // 2. Perfused Recording Chamber Cradle (Exact Contact: Base on Y = 0)
+    const cradleGroup = new THREE.Group();
+    const baseH = 0.22;
+    const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(11.6, baseH, 3.6), darkMat);
+    baseSlab.position.set(0, baseH / 2, 0);
+    baseSlab.castShadow = true;
+    baseSlab.receiveShadow = true;
+    cradleGroup.add(baseSlab);
+
+    const scaleMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(AXON_LEN_W, 0.02, 0.42),
+      new THREE.MeshStandardMaterial({ map: scaleTex, roughness: 0.4, metalness: 0.2 })
+    );
+    scaleMesh.position.set(0, baseH + 0.01, 1.45);
+    cradleGroup.add(scaleMesh);
+
+    // Twin End Support Rings holding the axon segment cleanly above the base
+    [-AXON_LEN_W / 2, AXON_LEN_W / 2].forEach((ex) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(AXON_RAD_W + 0.1, 0.075, 16, 48), steelMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(ex, AXON_Y, 0);
+      ring.castShadow = true;
+      cradleGroup.add(ring);
+
+      const postTop = AXON_Y - (AXON_RAD_W + 0.14);
+      const postH = Math.max(0.2, postTop - baseH);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, postH, 20), steelMat);
+      post.position.set(ex, baseH + postH / 2, 0);
+      post.castShadow = true;
+      cradleGroup.add(post);
+
+      const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.07, 20), darkMat);
+      fl.position.set(ex, baseH + 0.035, 0);
+      cradleGroup.add(fl);
+    });
+    scene.add(cradleGroup);
+
+    // 3. 3D Axon Membrane Cylinder with Vertex-Colored Depolarization Wave
+    const radialSegs = 36;
+    const heightSegs = AXON.N - 1;
+    const memGeo = new THREE.CylinderGeometry(AXON_RAD_W, AXON_RAD_W, AXON_LEN_W, radialSegs, heightSegs, true);
+    memGeo.rotateZ(-Math.PI / 2); // Align along X: x goes from -AXON_LEN_W/2 to +AXON_LEN_W/2
+    const memVertCount = memGeo.attributes.position.count;
+    const memColors = new Float32Array(memVertCount * 3);
+    memGeo.setAttribute('color', new THREE.BufferAttribute(memColors, 3));
+
+    const memMat = new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.16,
+      metalness: 0.05,
+      transmission: 0.55,
+      thickness: 0.25,
+      ior: 1.44,
+      clearcoat: 0.9,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide
+    });
+    const membraneMesh = new THREE.Mesh(memGeo, memMat);
+    membraneMesh.position.set(0, AXON_Y, 0);
+    scene.add(membraneMesh);
+
+    // Inner glowing axoplasm core cylinder (emissive wave propagation)
+    const coreGeo = new THREE.CylinderGeometry(AXON_RAD_W * 0.72, AXON_RAD_W * 0.72, AXON_LEN_W - 0.08, 28, heightSegs, false);
+    coreGeo.rotateZ(-Math.PI / 2);
+    const coreVertCount = coreGeo.attributes.position.count;
+    const coreColors = new Float32Array(coreVertCount * 3);
+    coreGeo.setAttribute('color', new THREE.BufferAttribute(coreColors, 3));
+    const coreMat = new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false
+    });
+    const coreWaveMesh = new THREE.Mesh(coreGeo, coreMat);
+    coreWaveMesh.position.set(0, AXON_Y, 0);
+    scene.add(coreWaveMesh);
+
+    // 4. Embedded Voltage-Gated Na+ (Amber) & K+ (Cyan) Ion Channels
+    const naChannels = [];
+    const kChannels = [];
+    const channelGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.26, 16, 1, true);
+    const poreRingGeo = new THREE.TorusGeometry(0.11, 0.032, 10, 20);
+
+    const numRings = 12;
+    for (let r = 0; r < numRings; r++) {
+      const frac = (r + 0.5) / numRings;
+      const xPos = -AXON_LEN_W / 2 + frac * AXON_LEN_W;
+      const compIdx = Math.min(AXON.N - 1, Math.round(frac * (AXON.N - 1)));
+      const perRing = 6;
+      for (let k = 0; k < perRing; k++) {
+        const ang = (k / perRing) * Math.PI * 2 + (r % 2) * 0.52;
+        const isNa = (k % 2 === 0);
+        const ny = Math.sin(ang);
+        const nz = Math.cos(ang);
+
+        const chGrp = new THREE.Group();
+        const baseColor = isNa ? 0xf59e0b : 0x22d3ee;
+        const chMat = new THREE.MeshStandardMaterial({
+          color: baseColor, emissive: baseColor, emissiveIntensity: 0.25,
+          roughness: 0.28, metalness: 0.35, side: THREE.DoubleSide
+        });
+        const barrel = new THREE.Mesh(channelGeo, chMat);
+        chGrp.add(barrel);
+
+        const outerCap = new THREE.Mesh(poreRingGeo, chMat);
+        outerCap.rotation.x = Math.PI / 2;
+        outerCap.position.y = 0.12;
+        chGrp.add(outerCap);
+
+        chGrp.position.set(xPos, AXON_Y + ny * AXON_RAD_W, nz * AXON_RAD_W);
+        chGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, ny, nz));
+        scene.add(chGrp);
+
+        const rec = { grp: chGrp, mat: chMat, compIdx };
+        if (isNa) naChannels.push(rec);
+        else kChannels.push(rec);
+      }
+    }
+
+    // 5. Optional Myelin Sheath Segments (Nodes of Ranvier)
+    const myelinGroup = new THREE.Group();
+    const myelinMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe2e8f0, roughness: 0.32, metalness: 0.05,
+      transmission: 0.35, transparent: true, opacity: 0.45, clearcoat: 0.6
+    });
+    for (let s = 0; s < 4; s++) {
+      const mx = -AXON_LEN_W * 0.36 + s * (AXON_LEN_W * 0.24);
+      const sheath = new THREE.Mesh(new THREE.CylinderGeometry(AXON_RAD_W + 0.16, AXON_RAD_W + 0.16, 1.65, 32, 1, true), myelinMat);
+      sheath.rotation.z = Math.PI / 2;
+      sheath.position.set(mx, AXON_Y, 0);
+      myelinGroup.add(sheath);
+    }
+    myelinGroup.visible = false;
+    scene.add(myelinGroup);
+
+    // 6. Glass Recording Microelectrode at PROBE_IDX
+    const probeFrac = AXON.PROBE_IDX / (AXON.N - 1);
+    const probeX = -AXON_LEN_W / 2 + probeFrac * AXON_LEN_W;
+    const elecGrp = new THREE.Group();
+    const pipette = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.025, 1.85, 24), glassMat);
+    pipette.position.set(0, 0.92, 0);
+    elecGrp.add(pipette);
+
+    const agWire = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.7, 12), steelMat);
+    agWire.position.set(0, 0.95, 0);
+    elecGrp.add(agWire);
+
+    const elecCap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.28, 20), darkMat);
+    elecCap.position.set(0, 1.92, 0);
+    elecGrp.add(elecCap);
+
+    elecGrp.position.set(probeX, AXON_Y + AXON_RAD_W - 0.12, 0);
+    elecGrp.rotation.z = -0.22;
+    scene.add(elecGrp);
+
+    const probeSprite = makeLabelSprite('V_m = -65.0 mV', { width: 320, height: 60, scaleX: 1.55, accent: '#10b981' });
+    probeSprite.position.set(probeX + 0.65, AXON_Y + AXON_RAD_W + 2.05, 0);
+    scene.add(probeSprite);
+
+    // 7. Animated Na+ (Influx) & K+ (Efflux) Ion Particles
+    const numIons = 180;
+    const naPos = new Float32Array(numIons * 3);
+    const kPos = new Float32Array(numIons * 3);
+    const naPartData = [];
+    const kPartData = [];
+    for (let i = 0; i < numIons; i++) {
+      const compIdx = Math.floor((i / numIons) * AXON.N);
+      const ang = (i * 2.39996) % (Math.PI * 2);
+      naPartData.push({ compIdx, ang, phase: Math.random() });
+      kPartData.push({ compIdx, ang: ang + 0.8, phase: Math.random() });
+    }
+    const naGeo = new THREE.BufferGeometry();
+    naGeo.setAttribute('position', new THREE.BufferAttribute(naPos, 3));
+    const naParticles = new THREE.Points(naGeo, new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.12, transparent: true, opacity: 0.9 }));
+    scene.add(naParticles);
+
+    const kGeo = new THREE.BufferGeometry();
+    kGeo.setAttribute('position', new THREE.BufferAttribute(kPos, 3));
+    const kParticles = new THREE.Points(kGeo, new THREE.PointsMaterial({ color: 0x22d3ee, size: 0.12, transparent: true, opacity: 0.9 }));
+    scene.add(kParticles);
+
+    scene3D.renderer = renderer;
+    scene3D.scene = scene;
+    scene3D.camera = camera;
+    scene3D.controls = controls;
+    scene3D.membraneMesh = membraneMesh;
+    scene3D.membraneColAttr = memGeo.attributes.color;
+    scene3D.coreWaveMesh = coreWaveMesh;
+    scene3D.coreColAttr = coreGeo.attributes.color;
+    scene3D.naChannels = naChannels;
+    scene3D.kChannels = kChannels;
+    scene3D.myelinGroup = myelinGroup;
+    scene3D.naParticles = naParticles;
+    scene3D.naPartData = naPartData;
+    scene3D.kParticles = kParticles;
+    scene3D.kPartData = kPartData;
+    scene3D.probeSprite = probeSprite;
+    scene3D.initialized = true;
+  }
+
+  const _rgb = { r: 0, g: 0, b: 0 };
+
+  function sync3D(state, drv, p) {
+    if (!scene3D.initialized) return;
+
+    // 1. Update Membrane & Axoplasm Core Vertex Colors for Glowing Depolarization Wave
+    const N = AXON.N;
+    const memPos = scene3D.membraneMesh.geometry.attributes.position;
+    const memCol = scene3D.membraneColAttr;
+    for (let i = 0; i < memPos.count; i++) {
+      const vx = memPos.getX(i);
+      const frac = clamp((vx + AXON_LEN_W * 0.5) / AXON_LEN_W, 0, 1);
+      const ci = Math.min(N - 1, Math.round(frac * (N - 1)));
+      voltageToRGB(state.V[ci], _rgb);
+      memCol.setXYZ(i, _rgb.r, _rgb.g, _rgb.b);
+    }
+    memCol.needsUpdate = true;
+
+    const corePos = scene3D.coreWaveMesh.geometry.attributes.position;
+    const coreCol = scene3D.coreColAttr;
+    for (let i = 0; i < corePos.count; i++) {
+      const vx = corePos.getX(i);
+      const frac = clamp((vx + AXON_LEN_W * 0.5) / AXON_LEN_W, 0, 1);
+      const ci = Math.min(N - 1, Math.round(frac * (N - 1)));
+      voltageToRGB(state.V[ci], _rgb);
+      coreCol.setXYZ(i, _rgb.r * 1.15, _rgb.g * 1.15, _rgb.b * 1.15);
+    }
+    coreCol.needsUpdate = true;
+
+    // 2. Animate Embedded Na+ and K+ Channel Gating (dilation + emissive glow)
+    scene3D.naChannels.forEach(({ grp, mat, compIdx }) => {
+      grp.visible = p.showChannels;
+      if (!p.showChannels) return;
+      const open = state.m[compIdx] * state.m[compIdx] * state.m[compIdx] * state.h[compIdx];
+      const sc = 0.85 + open * 1.1;
+      grp.scale.set(sc, 1.0, sc);
+      mat.emissiveIntensity = 0.18 + open * 2.8;
+    });
+
+    scene3D.kChannels.forEach(({ grp, mat, compIdx }) => {
+      grp.visible = p.showChannels;
+      if (!p.showChannels) return;
+      const n4 = Math.pow(state.n[compIdx], 4);
+      const sc = 0.85 + n4 * 0.95;
+      grp.scale.set(sc, 1.0, sc);
+      mat.emissiveIntensity = 0.18 + n4 * 2.4;
+    });
+
+    scene3D.myelinGroup.visible = p.myelinated;
+
+    // 3. Animate Na+ Influx & K+ Efflux Ion Particles
+    scene3D.naParticles.visible = p.showIonFlux;
+    scene3D.kParticles.visible = p.showIonFlux;
+    if (p.showIonFlux) {
+      const naAttr = scene3D.naParticles.geometry.attributes.position;
+      const kAttr = scene3D.kParticles.geometry.attributes.position;
+      const speedStep = isRunning ? 0.025 * playbackSpeed : 0.0;
+
+      for (let i = 0; i < scene3D.naPartData.length; i++) {
+        const dNa = scene3D.naPartData[i];
+        const fluxNa = Math.max(0, -state.INa[dNa.compIdx]); // inward Na+ current is negative
+        const fracX = dNa.compIdx / (N - 1);
+        const px = -AXON_LEN_W / 2 + fracX * AXON_LEN_W;
+
+        if (fluxNa > 12.0) {
+          dNa.phase = (dNa.phase + speedStep * clamp(fluxNa / 140.0, 0.3, 2.5)) % 1.0;
+          // Stream inward from r = 1.95 to r = 0.45
+          const rad = 1.95 - dNa.phase * 1.5;
+          naAttr.setXYZ(i, px, AXON_Y + Math.sin(dNa.ang) * rad, Math.cos(dNa.ang) * rad);
+        } else {
+          naAttr.setXYZ(i, px, -20, 0); // hide below bench when channel closed
+        }
+
+        const dK = scene3D.kPartData[i];
+        const fluxK = Math.max(0, state.IK[dK.compIdx]); // outward K+ current is positive
+        const fracXK = dK.compIdx / (N - 1);
+        const pxK = -AXON_LEN_W / 2 + fracXK * AXON_LEN_W;
+
+        if (fluxK > 12.0) {
+          dK.phase = (dK.phase + speedStep * clamp(fluxK / 120.0, 0.3, 2.5)) % 1.0;
+          // Stream outward from r = 0.55 to r = 2.05
+          const radK = 0.55 + dK.phase * 1.5;
+          kAttr.setXYZ(i, pxK, AXON_Y + Math.sin(dK.ang) * radK, Math.cos(dK.ang) * radK);
+        } else {
+          kAttr.setXYZ(i, pxK, -20, 0);
+        }
+      }
+      naAttr.needsUpdate = true;
+      kAttr.needsUpdate = true;
+    }
+
+    // 4. Floating Electrode Sprite Readout
+    const now = performance.now();
+    if (now - scene3D.lastSpriteUpdate > 70) {
+      scene3D.lastSpriteUpdate = now;
+      const col = drv.vm > -20 ? '#f59e0b' : (drv.vm < -68 ? '#a855f7' : '#10b981');
+      scene3D.probeSprite.userData.redraw('V = ' + fmt(drv.vm, 1) + ' mV · ' + drv.phaseLabel, col);
+    }
+
+    // 5. Auto-Follow Wavefront
+    if (autoFollow || currentCamPreset === 'follow') {
+      const waveX = -AXON_LEN_W / 2 + drv.waveFrac * AXON_LEN_W;
+      const targetPt = new THREE.Vector3(waveX, AXON_Y, 0);
+      scene3D.controls.target.lerp(targetPt, 0.06);
+      if (currentCamPreset === 'follow') {
+        scene3D.camera.position.lerp(new THREE.Vector3(waveX + 1.6, AXON_Y + 2.1, 5.2), 0.05);
+      }
+    }
+
+    scene3D.controls.update();
+    scene3D.renderer.render(scene3D.scene, scene3D.camera);
+  }
+
+  function setCameraPreset(preset) {
+    currentCamPreset = preset;
+    if (!scene3D.initialized) return;
+    const tgt = new THREE.Vector3(0, AXON_Y, 0);
+    if (preset === 'default') {
+      scene3D.camera.position.set(1.2, 5.2, 8.8);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'side') {
+      scene3D.camera.position.set(0.02, AXON_Y + 0.1, 10.6);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'front') {
+      scene3D.camera.position.set(9.4, AXON_Y + 1.4, 3.2);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'top') {
+      scene3D.camera.position.set(0.02, 11.4, 0.4);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'follow') {
+      const drv = computeDerived(STATE, PARAMS);
+      const wx = -AXON_LEN_W / 2 + drv.waveFrac * AXON_LEN_W;
+      scene3D.controls.target.set(wx, AXON_Y, 0);
+      scene3D.camera.position.set(wx + 1.6, AXON_Y + 2.1, 5.2);
+    }
+    scene3D.controls.update();
+    updateCamPillUI();
+  }
+
+  function resize3D() {
+    if (!scene3D.initialized || !scene3D.container) return;
+    const w = scene3D.container.clientWidth;
+    const h = scene3D.container.clientHeight;
+    if (w < 10 || h < 10) return;
+    scene3D.camera.aspect = w / h;
+    scene3D.camera.updateProjectionMatrix();
+    scene3D.renderer.setSize(w, h);
+  }
+
+  // =========================================================================
+  // 5. SYNCED HIGH-DPI 2D MEMBRANE CROSS-SECTION (Ion Flux + Refractory Zones)
+  // =========================================================================
+  const canvas2D = {
+    el: null,
+    ctx: null,
+    cssW: 800,
+    cssH: 460,
+    dpr: 1
+  };
+
+  function init2D() {
+    canvas2D.el = document.getElementById('view-2d');
+    canvas2D.ctx = canvas2D.el.getContext('2d');
+    resize2D();
+  }
+
+  function resize2D() {
+    if (!canvas2D.el) return;
+    const stage = canvas2D.el.parentElement;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w < 10 || h < 10) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas2D.cssW = w;
+    canvas2D.cssH = h;
+    canvas2D.dpr = dpr;
+    canvas2D.el.width = Math.round(w * dpr);
+    canvas2D.el.height = Math.round(h * dpr);
+  }
+
+  function draw2DPillLabel(ctx, text, x, y, borderCol, textCol = '#f4f4f5') {
+    ctx.save();
+    ctx.font = '600 10.5px JetBrains Mono, monospace';
+    const padX = 7;
+    const tw = ctx.measureText(text).width;
+    const bw = tw + padX * 2;
+    const bh = 20;
+    const rx = x - bw / 2;
+    const ry = y - bh / 2;
+    ctx.fillStyle = 'rgba(8, 11, 18, 0.9)';
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, bw, bh, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textCol;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  function draw2DArrow(ctx, x1, y1, x2, y2, color, lineWidth = 2.2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 6) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(9, len * 0.4);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.7, y2 - Math.sin(ang) * hl * 0.7);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.45), y2 - hl * Math.sin(ang - 0.45));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.45), y2 - hl * Math.sin(ang + 0.45));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function render2D(state, drv, p) {
+    if (!canvas2D.ctx) return;
+    const ctx = canvas2D.ctx;
+    const w = canvas2D.cssW;
+    const h = canvas2D.cssH;
+    const dpr = canvas2D.dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#080a0f';
+    ctx.fillRect(0, 0, w, h);
+
+    const padL = 56, padR = 28, padT = 42, padB = 34;
+    const plotW = Math.max(100, w - padL - padR);
+    const N = AXON.N;
+    const segW = plotW / (N - 1);
+
+    // Vertical layout: Upper 58% = Axon Membrane Cross-Section, Lower 34% = Spatial V_m(x) Profile
+    const topMemY = padT + (h - padT - padB) * 0.22;
+    const botMemY = padT + (h - padT - padB) * 0.56;
+    const memThick = 14;
+    const axoH = botMemY - topMemY;
+
+    const profTop = padT + (h - padT - padB) * 0.68;
+    const profBot = h - padB - 8;
+    const profH = Math.max(40, profBot - profTop);
+
+    // LAYER 1: Subtle Grid & Section Captions
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+    ctx.lineWidth = 1;
+    for (let mm = 0; mm <= 10; mm++) {
+      const gx = padL + (mm / 10) * plotW;
+      ctx.beginPath(); ctx.moveTo(gx, padT); ctx.lineTo(gx, profBot); ctx.stroke();
+      ctx.fillStyle = '#71717a';
+      ctx.font = '500 10px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(mm + ' mm', gx, profBot + 15);
+    }
+
+    ctx.fillStyle = '#f4f4f5';
+    ctx.font = '600 12px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('2D Axon Membrane Cross-Section — Ion Influx/Efflux & Refractory Zone Shading', 20, 24);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 10px JetBrains Mono, monospace';
+    ctx.fillText('EXTRACELLULAR FLUID (High Na⁺)', padL + 6, topMemY - memThick - 10);
+    ctx.fillText('AXOPLASM (High K⁺)', padL + 6, topMemY + 18);
+
+    // LAYER 2: Axoplasm Voltage Shading & Refractory Zone Bands
+    for (let i = 0; i < N - 1; i++) {
+      const x = padL + i * segW;
+      const vm = state.V[i];
+      const hVal = state.h[i];
+      const nVal = state.n[i];
+
+      voltageToRGB(vm, _rgb);
+      ctx.fillStyle = 'rgba(' + Math.round(_rgb.r * 255) + ',' + Math.round(_rgb.g * 255) + ',' + Math.round(_rgb.b * 255) + ',0.28)';
+      ctx.fillRect(x, topMemY, segW + 1, axoH);
+
+      if (p.showRefractory) {
+        if (hVal < 0.28) {
+          // Absolute Refractory Zone (Rose-Crimson diagonal/band shading)
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
+          ctx.fillRect(x, topMemY, segW + 1, axoH);
+        } else if (vm < -67.5 || nVal > 0.44) {
+          // Relative Refractory Zone (Violet band shading)
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.20)';
+          ctx.fillRect(x, topMemY, segW + 1, axoH);
+        }
+      }
+    }
+
+    // Upper & Lower Phospholipid Bilayer Membrane Strips
+    const drawBilayer = (yCenter) => {
+      const grad = ctx.createLinearGradient(0, yCenter - memThick / 2, 0, yCenter + memThick / 2);
+      grad.addColorStop(0, '#475569');
+      grad.addColorStop(0.5, '#1e293b');
+      grad.addColorStop(1, '#475569');
+      ctx.fillStyle = grad;
+      ctx.fillRect(padL, yCenter - memThick / 2, plotW, memThick);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL, yCenter - memThick / 2, plotW, memThick);
+    };
+    drawBilayer(topMemY);
+    drawBilayer(botMemY);
+
+    // LAYER 3: Embedded Na+ / K+ Channel Gates & Ion Influx/Efflux Arrows
+    const nChan = 16;
+    for (let c = 0; c < nChan; c++) {
+      const frac = (c + 0.5) / nChan;
+      const cx = padL + frac * plotW;
+      const ci = Math.min(N - 1, Math.round(frac * (N - 1)));
+      const isNa = c % 2 === 0;
+      const openNa = state.m[ci] * state.m[ci] * state.m[ci] * state.h[ci];
+      const openK = Math.pow(state.n[ci], 4);
+      const fluxNa = Math.max(0, -state.INa[ci]);
+      const fluxK = Math.max(0, state.IK[ci]);
+
+      if (p.showChannels) {
+        const poreGap = isNa ? (2 + openNa * 8) : (2 + openK * 8);
+        const col = isNa ? '#f59e0b' : '#22d3ee';
+        [topMemY, botMemY].forEach((my) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(cx - poreGap * 0.5 - 4, my - memThick * 0.65, 4, memThick * 1.3);
+          ctx.fillRect(cx + poreGap * 0.5, my - memThick * 0.65, 4, memThick * 1.3);
+        });
+      }
+
+      if (p.showIonFlux) {
+        if (isNa && fluxNa > 10.0) {
+          const aLen = clamp(12 + fluxNa * 0.08, 12, 34);
+          // Na+ Influx (pointing INTO axoplasm from both top and bottom membranes)
+          draw2DArrow(ctx, cx, topMemY - aLen * 0.7, cx, topMemY + aLen * 0.75, '#fbbf24', 2.2);
+          draw2DArrow(ctx, cx, botMemY + aLen * 0.7, cx, botMemY - aLen * 0.75, '#fbbf24', 2.2);
+        } else if (!isNa && fluxK > 10.0) {
+          const aLen = clamp(12 + fluxK * 0.1, 12, 34);
+          // K+ Efflux (pointing OUT OF axoplasm)
+          draw2DArrow(ctx, cx, topMemY + aLen * 0.65, cx, topMemY - aLen * 0.8, '#22d3ee', 2.2);
+          draw2DArrow(ctx, cx, botMemY - aLen * 0.65, cx, botMemY + aLen * 0.8, '#22d3ee', 2.2);
+        }
+      }
+    }
+
+    // Recording Electrode Probe Marker at PROBE_IDX
+    const probeX = padL + (AXON.PROBE_IDX / (N - 1)) * plotW;
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(probeX, padT); ctx.lineTo(probeX, profBot); ctx.stroke();
+    ctx.setLineDash([]);
+    draw2DPillLabel(ctx, 'Probe V=' + fmt(drv.vm, 1) + ' mV', probeX, topMemY - 26, '#10b981', '#a7f3d0');
+
+    // LAYER 4: Spatial Membrane Voltage Wave Profile V_m(x) along Bottom Strip
+    const vToY = (v) => profBot - clamp((v + 85.0) / 135.0, 0, 1) * profH;
+
+    // Reference lines: +40, 0, -65 mV
+    [40, 0, -65].forEach((vRef) => {
+      const ry = vToY(vRef);
+      ctx.strokeStyle = vRef === -65 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, ry); ctx.lineTo(padL + plotW, ry); ctx.stroke();
+      ctx.fillStyle = '#71717a';
+      ctx.font = '500 9.5px JetBrains Mono, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(vRef + ' mV', padL - 6, ry + 3);
+    });
+
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const px = padL + i * segW;
+      const py = vToY(state.V[i]);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Probe dot on spatial voltage curve
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(probeX, vToY(drv.vm), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  // =========================================================================
+  // 6. CHART.JS 4.6.3 4-GRAPH LINEAR-AXIS MODULE
+  // =========================================================================
+  const charts = { vm: null, gates: null, currents: null, phase: null };
+
+  function makeChartOptions(xLabel, yLabel) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      parsing: false,
+      plugins: {
+        legend: {
+          display: true,
+          labels: {
+            color: '#a1a1aa',
+            boxWidth: 9,
+            boxHeight: 9,
+            padding: 14,
+            usePointStyle: true,
+            font: { family: 'Inter, sans-serif', size: 11 }
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(9, 11, 17, 0.94)',
+          borderColor: 'rgba(255, 255, 255, 0.12)',
+          borderWidth: 1,
+          padding: 10,
+          titleColor: '#f4f4f5',
+          bodyColor: '#cbd5e1',
+          titleFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          bodyFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          callbacks: {
+            label: (ctx) => ctx.dataset.label + ': (' + fmt(ctx.parsed.x, 2) + ', ' + fmt(ctx.parsed.y, 2) + ')'
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          title: { display: true, text: xLabel, color: '#71717a', padding: { top: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 6, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        },
+        y: {
+          type: 'linear',
+          title: { display: true, text: yLabel, color: '#71717a', padding: { bottom: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 5, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        }
+      }
+    };
+  }
+
+  function initCharts() {
+    charts.vm = new Chart(document.getElementById('chart-vm'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Probe V_m (mV)', data: [], showLine: true, pointRadius: 0, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2 },
+          { label: 'Stimulus Site (mV)', data: [], showLine: true, pointRadius: 0, borderColor: '#38bdf8', backgroundColor: '#38bdf8', borderWidth: 1.5, borderDash: [4, 3] }
+        ]
+      },
+      options: makeChartOptions('Time t (ms)', 'Membrane Potential (mV)')
+    });
+
+    charts.gates = new Chart(document.getElementById('chart-gates'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'm (Na⁺ Activation)', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 1.8 },
+          { label: 'h (Na⁺ Inactivation)', data: [], showLine: true, pointRadius: 0, borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 1.8 },
+          { label: 'n (K⁺ Activation)', data: [], showLine: true, pointRadius: 0, borderColor: '#22d3ee', backgroundColor: '#22d3ee', borderWidth: 1.8 }
+        ]
+      },
+      options: makeChartOptions('Time t (ms)', 'Open Probability (0 – 1)')
+    });
+
+    charts.currents = new Chart(document.getElementById('chart-currents'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'I_Na Inward (μA/cm²)', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 1.8 },
+          { label: 'I_K Outward (μA/cm²)', data: [], showLine: true, pointRadius: 0, borderColor: '#22d3ee', backgroundColor: '#22d3ee', borderWidth: 1.8 }
+        ]
+      },
+      options: makeChartOptions('Time t (ms)', 'Ionic Current (μA/cm²)')
+    });
+
+    charts.phase = new Chart(document.getElementById('chart-phase'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Phase Trajectory (V, dV/dt)', data: [], showLine: true, pointRadius: 1.1, borderColor: '#a855f7', backgroundColor: '#a855f7', borderWidth: 1.8 }
+        ]
+      },
+      options: makeChartOptions('Membrane Potential V (mV)', 'Rate dV/dt (mV/ms)')
+    });
+  }
+
+  function pushHistoryPoint(st, drv) {
+    HISTORY.push({
+      t: st.t,
+      vm: drv.vm,
+      vmStim: drv.vmStim,
+      dvdt: drv.dvdt,
+      m: drv.mVal,
+      h: drv.hVal,
+      n: drv.nVal,
+      ina: drv.ina,
+      ik: drv.ik
+    });
+    if (HISTORY.length > MAX_HISTORY) HISTORY.shift();
+  }
+
+  function updateCharts() {
+    if (!charts.vm) return;
+
+    const vmD = [], vsD = [];
+    const mD = [], hD = [], nD = [];
+    const inaD = [], ikD = [];
+    const phD = [];
+
+    for (let i = 0; i < HISTORY.length; i++) {
+      const h = HISTORY[i];
+      vmD.push({ x: h.t, y: h.vm });
+      vsD.push({ x: h.t, y: h.vmStim });
+      mD.push({ x: h.t, y: h.m });
+      hD.push({ x: h.t, y: h.h });
+      nD.push({ x: h.t, y: h.n });
+      inaD.push({ x: h.t, y: h.ina });
+      ikD.push({ x: h.t, y: h.ik });
+      phD.push({ x: h.vm, y: h.dvdt });
+    }
+
+    charts.vm.data.datasets[0].data = vmD;
+    charts.vm.data.datasets[1].data = vsD;
+    charts.vm.update('none');
+
+    charts.gates.data.datasets[0].data = mD;
+    charts.gates.data.datasets[1].data = hD;
+    charts.gates.data.datasets[2].data = nD;
+    charts.gates.update('none');
+
+    charts.currents.data.datasets[0].data = inaD;
+    charts.currents.data.datasets[1].data = ikD;
+    charts.currents.update('none');
+
+    charts.phase.data.datasets[0].data = phD;
+    charts.phase.update('none');
+  }
+
+  function clearCharts() {
+    HISTORY = [];
+    updateCharts();
+  }
+
+  // =========================================================================
+  // 7. UI, TELEMETRY, SUMMARY CARDS, COMPARISON TABLE, KATEX, EXPORT
+  // =========================================================================
+  const SLIDER_GROUPS = [
+    {
+      title: 'Stimulus Protocol',
+      items: [
+        { key: 'iStim', labelHtml: 'Stimulus Current I<sub>stim</sub>', min: 0, max: 60, step: 0.5, unit: 'μA/cm²', dec: 1, resetOnChange: true },
+        { key: 'pulseDur', labelHtml: 'Pulse Duration', min: 0.4, max: 4.0, step: 0.1, unit: 'ms', dec: 1, resetOnChange: true },
+        { key: 'pulseGap', labelHtml: 'Paired-Pulse Gap', min: 3.0, max: 25.0, step: 0.5, unit: 'ms', dec: 1, resetOnChange: true }
+      ]
+    },
+    {
+      title: 'Ion Channel Conductances',
+      items: [
+        { key: 'gNa', labelHtml: 'Max Na⁺ g<sub>Na</sub>', min: 20, max: 200, step: 5, unit: 'mS/cm²', dec: 0, resetOnChange: false },
+        { key: 'gK', labelHtml: 'Max K⁺ g<sub>K</sub>', min: 5, max: 80, step: 1, unit: 'mS/cm²', dec: 0, resetOnChange: false },
+        { key: 'gL', labelHtml: 'Leak g<sub>L</sub>', min: 0.1, max: 1.5, step: 0.05, unit: 'mS/cm²', dec: 2, resetOnChange: false }
+      ]
+    },
+    {
+      title: 'Axon Cable & Environment',
+      items: [
+        { key: 'tempC', labelHtml: 'Temperature T', min: 4.0, max: 22.0, step: 0.5, unit: '°C', dec: 1, resetOnChange: false },
+        { key: 'axialD', labelHtml: 'Axial Coupling D<sub>ax</sub>', min: 0.6, max: 4.5, step: 0.1, unit: 'ms⁻¹', dec: 1, resetOnChange: false }
+      ]
+    }
+  ];
+
+  const ALL_SLIDER_SPECS = SLIDER_GROUPS.flatMap((g) => g.items);
+
+  const TOGGLE_GROUPS = [
+    {
+      title: 'Stimulus & Pharmacology',
+      items: [
+        { key: 'continuousStim', label: 'Continuous Tonic Stimulus', dotClass: '' },
+        { key: 'pairedPulse', label: 'Paired-Pulse Refractory Test', dotClass: '' },
+        { key: 'blockTTX', label: 'TTX Sodium Channel Block', dotClass: 'bg-amber-400' },
+        { key: 'blockTEA', label: 'TEA Potassium Channel Block', dotClass: 'bg-cyan-400' },
+        { key: 'myelinated', label: 'Myelin Sheath (Fast Cable)', dotClass: '' }
+      ]
+    },
+    {
+      title: 'Visual Overlays',
+      items: [
+        { key: 'showChannels', label: 'Voltage-Gated Ion Channels', dotClass: 'bg-amber-400' },
+        { key: 'showIonFlux', label: 'Na⁺ Influx / K⁺ Efflux Flow', dotClass: 'bg-cyan-400' },
+        { key: 'showRefractory', label: '2D Refractory Zone Shading', dotClass: 'bg-rose-400' }
+      ]
+    }
+  ];
+
+  const ALL_TOGGLE_SPECS = TOGGLE_GROUPS.flatMap((g) => g.items);
+
+  const sliderEls = {};
+  const toggleEls = {};
+
+  function buildSidebarControls() {
+    const presetGrid = document.getElementById('preset-grid');
+    presetGrid.innerHTML = '';
+    PRESETS.forEach((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.presetId = preset.id;
+      btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      btn.innerHTML = '<span class="text-xs font-semibold text-zinc-100 leading-snug">' + preset.name + '</span>'
+        + '<span class="mt-0.5 text-[11px] text-zinc-400 leading-snug">' + preset.shortDesc + '</span>';
+      btn.addEventListener('click', () => applyPreset(preset));
+      presetGrid.appendChild(btn);
+    });
+
+    const sliderBox = document.getElementById('slider-container');
+    sliderBox.innerHTML = '';
+    SLIDER_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-3.5' : 'flex flex-col gap-3.5';
+
+      const heading = document.createElement('div');
+      heading.className = 'text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('div');
+        row.className = 'flex flex-col gap-2';
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2 text-xs';
+        const lbl = document.createElement('label');
+        lbl.htmlFor = 'slider-' + spec.key;
+        lbl.className = 'text-zinc-200 font-medium';
+        lbl.innerHTML = spec.labelHtml;
+
+        const pill = document.createElement('span');
+        pill.id = 'val-' + spec.key;
+        pill.className = 'font-mono text-xs tabular-nums text-sky-300';
+        pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+
+        top.appendChild(lbl);
+        top.appendChild(pill);
+
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.id = 'slider-' + spec.key;
+        inp.className = 'sim-slider';
+        inp.min = String(spec.min);
+        inp.max = String(spec.max);
+        inp.step = String(spec.step);
+        inp.value = String(PARAMS[spec.key]);
+        updateSliderTrack(inp);
+
+        inp.addEventListener('input', () => {
+          PARAMS[spec.key] = Number(inp.value);
+          pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+          updateSliderTrack(inp);
+          activePresetName = 'Custom';
+          updatePresetHighlight();
+          if (spec.resetOnChange) {
+            resetSimulation(true);
+          } else {
+            updateReadoutsAndViews();
+          }
+        });
+
+        row.appendChild(top);
+        row.appendChild(inp);
+        wrap.appendChild(row);
+        sliderEls[spec.key] = { inp, pill, spec };
+      });
+
+      sliderBox.appendChild(wrap);
+    });
+
+    const toggleBox = document.getElementById('toggle-container');
+    toggleBox.innerHTML = '';
+    TOGGLE_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-2' : 'flex flex-col gap-2';
+
+      const heading = document.createElement('div');
+      heading.className = 'mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'flex w-full items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-zinc-950/50 px-3 py-2.5 text-left transition-colors hover:bg-zinc-800/60';
+
+        const left = document.createElement('span');
+        left.className = 'flex items-center gap-2.5 min-w-0 text-xs font-medium text-zinc-200';
+        if (spec.dotClass) {
+          const dot = document.createElement('span');
+          dot.className = 'h-2 w-2 shrink-0 rounded-full ' + spec.dotClass;
+          left.appendChild(dot);
+        }
+        const txt = document.createElement('span');
+        txt.className = 'truncate';
+        txt.textContent = spec.label;
+        left.appendChild(txt);
+
+        const track = document.createElement('span');
+        track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+        const knob = document.createElement('span');
+        knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+        track.appendChild(knob);
+
+        row.appendChild(left);
+        row.appendChild(track);
+        row.addEventListener('click', () => {
+          PARAMS[spec.key] = !PARAMS[spec.key];
+          syncToggleVisual(spec.key);
+          if (spec.key === 'continuousStim' || spec.key === 'pairedPulse') {
+            resetSimulation(true);
+          } else {
+            updateReadoutsAndViews();
+          }
+        });
+
+        wrap.appendChild(row);
+        toggleEls[spec.key] = { track, knob };
+        syncToggleVisual(spec.key);
+      });
+
+      toggleBox.appendChild(wrap);
+    });
+  }
+
+  function syncToggleVisual(key) {
+    const el = toggleEls[key];
+    if (!el) return;
+    const on = Boolean(PARAMS[key]);
+    if (on) {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-sky-500';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-4';
+    } else {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+    }
+  }
+
+  function syncAllControlsFromParams() {
+    ALL_SLIDER_SPECS.forEach((spec) => {
+      const ref = sliderEls[spec.key];
+      if (!ref) return;
+      ref.inp.value = String(PARAMS[spec.key]);
+      ref.pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+      updateSliderTrack(ref.inp);
+    });
+    ALL_TOGGLE_SPECS.forEach((spec) => syncToggleVisual(spec.key));
+    updatePresetHighlight();
+  }
+
+  function updatePresetHighlight() {
+    document.getElementById('active-preset-badge').textContent = activePresetName;
+    const btns = document.querySelectorAll('#preset-grid button');
+    btns.forEach((btn) => {
+      const match = PRESETS.find((pr) => pr.id === btn.dataset.presetId);
+      const active = match && match.name === activePresetName;
+      if (active) {
+        btn.className = 'flex flex-col items-start rounded-xl border border-sky-400/50 bg-sky-500/15 px-3 py-2.5 text-left transition-colors';
+      } else {
+        btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      }
+    });
+  }
+
+  function applyPreset(preset) {
+    PARAMS = Object.assign({}, preset.params);
+    activePresetName = preset.name;
+    syncAllControlsFromParams();
+    resetSimulation(true);
+  }
+
+  function updateStatusUI() {
+    const pill = document.getElementById('status-pill');
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    const playIcon = document.getElementById('play-icon');
+    const playLabel = document.getElementById('play-label');
+
+    if (isRunning) {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+      text.textContent = 'Running';
+      playIcon.textContent = '❚❚';
+      playLabel.textContent = 'Pause';
+    } else {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+      text.textContent = 'Paused';
+      playIcon.textContent = '▶';
+      playLabel.textContent = 'Start';
+    }
+  }
+
+  function updateTelemetryAndCards(st, drv) {
+    document.getElementById('tel-t').textContent = fmt(st.t, 2) + ' ms';
+    document.getElementById('tel-vm').textContent = (drv.vm > 0 ? '+' : '') + fmt(drv.vm, 1) + ' mV';
+    document.getElementById('tel-dvdt').textContent = (drv.dvdt > 0 ? '+' : '') + fmt(drv.dvdt, 1) + ' mV/ms';
+    document.getElementById('tel-gates').textContent = fmt(drv.mVal, 2) + ' / ' + fmt(drv.hVal, 2) + ' / ' + fmt(drv.nVal, 2);
+    document.getElementById('tel-ina').textContent = fmt(drv.ina, 1) + ' μA/cm²';
+    document.getElementById('tel-ik').textContent = fmt(drv.ik, 1) + ' μA/cm²';
+    document.getElementById('tel-pna').textContent = fmt(drv.pNa, 3);
+    document.getElementById('tel-phase').textContent = drv.phaseLabel;
+
+    document.getElementById('card-peak').textContent = (st.peakVm > 0 ? '+' : '') + fmt(st.peakVm, 1) + ' mV';
+    document.getElementById('card-peak-sub').textContent = st.peakVm > 0 ? 'All-or-none action potential fired' : 'Subthreshold / blocked response';
+
+    document.getElementById('card-vel').textContent = st.condVelMs > 0 ? (fmt(st.condVelMs, 2) + ' m/s') : '— m/s';
+    document.getElementById('card-vel-sub').textContent = PARAMS.myelinated ? 'Myelinated high-speed propagation' : 'Unmyelinated squid axon cable';
+
+    const rateHz = st.t > 2.0 && st.spikeCount > 0 ? (st.spikeCount / (st.t * 0.001)) : 0;
+    document.getElementById('card-spikes').textContent = st.spikeCount + (st.spikeCount === 1 ? ' spike' : ' spikes');
+    document.getElementById('card-spikes-sub').textContent = 'Q₁₀ factor φ = ' + fmt(drv.phi, 2) + '× · ' + fmt(rateHz, 0) + ' Hz';
+
+    document.getElementById('card-ahp').textContent = fmt(st.minVm, 1) + ' mV';
+    document.getElementById('card-ahp-sub').textContent = 'K⁺ equilibrium E_K = −77.0 mV';
+  }
+
+  function renderComparisonTable() {
+    const tbody = document.getElementById('comparison-tbody');
+    if (comparedRuns.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">No runs recorded yet. Click "Record Run" to snapshot the current axon experiment.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    comparedRuns.forEach((run, idx) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-white/[0.03] transition-colors';
+      tr.innerHTML = '<td class="px-4 py-3 text-zinc-500">' + (idx + 1) + '</td>'
+        + '<td class="px-4 py-3 font-sans font-medium text-sky-300">' + run.label + '</td>'
+        + '<td class="px-4 py-3">' + fmt(run.iStim, 1) + '</td>'
+        + '<td class="px-4 py-3">' + fmt(run.gNa, 0) + ' / ' + fmt(run.gK, 0) + '</td>'
+        + '<td class="px-4 py-3">' + fmt(run.tempC, 1) + '</td>'
+        + '<td class="px-4 py-3 text-emerald-300">' + (run.peakVm > 0 ? '+' : '') + fmt(run.peakVm, 1) + '</td>'
+        + '<td class="px-4 py-3 text-violet-300">' + fmt(run.minVm, 1) + '</td>'
+        + '<td class="px-4 py-3 text-sky-300">' + (run.vel > 0 ? fmt(run.vel, 2) : '—') + '</td>'
+        + '<td class="px-4 py-3 text-amber-300">' + run.spikes + '</td>'
+        + '<td class="px-4 py-3 font-sans text-zinc-300">' + run.mods + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderEquations() {
+    if (typeof window.katex === 'undefined') return;
+    const eqs = [
+      { id: 'eq-1', tex: String.raw`C_m \frac{\partial V_m}{\partial t} = \frac{a}{2 R_i}\frac{\partial^2 V_m}{\partial x^2} + I_{\mathrm{stim}}(x,t) - \left(I_{\mathrm{Na}} + I_{\mathrm{K}} + I_{\mathrm{L}}\right)` },
+      { id: 'eq-2', tex: String.raw`I_{\mathrm{Na}} = \bar{g}_{\mathrm{Na}}\,m^3 h\,(V_m - E_{\mathrm{Na}}), \qquad I_{\mathrm{K}} = \bar{g}_{\mathrm{K}}\,n^4\,(V_m - E_{\mathrm{K}}), \qquad I_{\mathrm{L}} = \bar{g}_{\mathrm{L}}\,(V_m - E_{\mathrm{L}})` },
+      { id: 'eq-3', tex: String.raw`\frac{du}{dt} = \phi(T)\Big[\alpha_u(V_m)(1 - u) - \beta_u(V_m)\,u\Big], \qquad u \in \{m,\,h,\,n\}` },
+      { id: 'eq-4', tex: String.raw`\alpha_m(V) = \frac{0.1(V + 40)}{1 - e^{-(V+40)/10}}, \qquad \beta_m(V) = 4\,e^{-(V+65)/18}` },
+      { id: 'eq-5', tex: String.raw`\alpha_n(V) = \frac{0.01(V + 55)}{1 - e^{-(V+55)/10}}, \quad \beta_n(V) = 0.125\,e^{-(V+65)/80}, \quad \alpha_h(V) = 0.07\,e^{-(V+65)/20}` },
+      { id: 'eq-6', tex: String.raw`\phi(T) = 3^{(T - 6.3)/10}, \qquad E_{\mathrm{ion}} = \frac{RT}{zF}\ln\frac{[\mathrm{ion}]_{\mathrm{out}}}{[\mathrm{ion}]_{\mathrm{in}}}` }
+    ];
+    eqs.forEach(({ id, tex }) => {
+      const el = document.getElementById(id);
+      if (el) katex.render(tex, el, { displayMode: true, throwOnError: false });
+    });
+  }
+
+  function exportPNG() {
+    let dataUrl = '';
+    if (viewMode === '3d' && scene3D.initialized) {
+      scene3D.renderer.render(scene3D.scene, scene3D.camera);
+      dataUrl = scene3D.renderer.domElement.toDataURL('image/png');
+    } else if (canvas2D.el) {
+      dataUrl = canvas2D.el.toDataURL('image/png');
+    }
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'hodgkin_huxley_' + viewMode + '.png';
+    a.click();
+  }
+
+  function exportCSV() {
+    const rows = ['t_ms,Vm_mV,Vstim_mV,dVdt_mVms,m,h,n,INa_uAcm2,IK_uAcm2'];
+    HISTORY.forEach((h) => {
+      rows.push([
+        fmt(h.t, 3), fmt(h.vm, 3), fmt(h.vmStim, 3), fmt(h.dvdt, 3),
+        fmt(h.m, 4), fmt(h.h, 4), fmt(h.n, 4), fmt(h.ina, 3), fmt(h.ik, 3)
+      ].join(','));
+    });
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'hodgkin_huxley_telemetry.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ params: PARAMS, preset: activePresetName }));
+      flashFeedback('Setup saved to browser storage');
+    } catch (_) {
+      flashFeedback('Storage unavailable');
+    }
+  }
+
+  function restoreDefaults() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    applyPreset(PRESETS[0]);
+    flashFeedback('Restored default parameters');
+  }
+
+  function loadSavedSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.params) {
+        PARAMS = Object.assign({}, DEFAULT_PARAMS, parsed.params);
+        activePresetName = parsed.preset || 'Custom';
+      }
+    } catch (_) {}
+  }
+
+  function flashFeedback(msg) {
+    const el = document.getElementById('settings-feedback');
+    if (!el) return;
+    el.textContent = msg;
+    setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 2400);
+  }
+
+  function updateSpeedPillUI() {
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      const sp = Number(btn.dataset.speed);
+      if (Math.abs(sp - playbackSpeed) < 0.01) {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  function updateCamPillUI() {
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      if (btn.dataset.cam === currentCamPreset) {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  // =========================================================================
+  // 8. BOOTSTRAP, VIEW MODE SWITCHING, RESIZE OBSERVER & MAIN rAF LOOP
+  // =========================================================================
+  function resetSimulation(keepRunning = true) {
+    STATE = createInitialState(PARAMS);
+    HISTORY = [];
+    accumulator = 0.0;
+    historyTimer = 0.0;
+    const drv = computeDerived(STATE, PARAMS);
+    pushHistoryPoint(STATE, drv);
+    isRunning = keepRunning;
+    updateStatusUI();
+    updateTelemetryAndCards(STATE, drv);
+    updateCharts();
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function updateReadoutsAndViews() {
+    const drv = computeDerived(STATE, PARAMS);
+    updateTelemetryAndCards(STATE, drv);
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function resizeActiveView() {
+    if (viewMode === '3d') resize3D();
+    else {
+      resize2D();
+      render2D(STATE, computeDerived(STATE, PARAMS), PARAMS);
+    }
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode;
+    const v3 = document.getElementById('view-3d');
+    const v2 = document.getElementById('view-2d');
+    const b3 = document.getElementById('btn-mode-3d');
+    const b2 = document.getElementById('btn-mode-2d');
+
+    if (mode === '3d') {
+      v3.classList.remove('hidden');
+      v2.classList.add('hidden');
+      b3.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30';
+      b2.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent';
+    } else {
+      v3.classList.add('hidden');
+      v2.classList.remove('hidden');
+      b3.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent';
+      b2.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30';
+    }
+    resizeActiveView();
+    updateReadoutsAndViews();
+  }
+
+  function bindEvents() {
+    document.getElementById('btn-mode-3d').addEventListener('click', () => setViewMode('3d'));
+    document.getElementById('btn-mode-2d').addEventListener('click', () => setViewMode('2d'));
+
+    document.getElementById('btn-play-pause').addEventListener('click', () => {
+      isRunning = !isRunning;
+      updateStatusUI();
+    });
+
+    document.getElementById('btn-step').addEventListener('click', () => {
+      isRunning = false;
+      for (let i = 0; i < 15; i++) stepPhysics(STATE, PARAMS, AXON.FIXED_DT);
+      const drv = computeDerived(STATE, PARAMS);
+      pushHistoryPoint(STATE, drv);
+      updateStatusUI();
+      updateTelemetryAndCards(STATE, drv);
+      updateCharts();
+      if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+      else render2D(STATE, drv, PARAMS);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => resetSimulation(false));
+    document.getElementById('btn-replay').addEventListener('click', () => resetSimulation(true));
+
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playbackSpeed = Number(btn.dataset.speed);
+        updateSpeedPillUI();
+      });
+    });
+
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+
+    document.getElementById('btn-autofollow').addEventListener('click', (e) => {
+      autoFollow = !autoFollow;
+      e.currentTarget.textContent = 'Auto-Follow: ' + (autoFollow ? 'On' : 'Off');
+      if (autoFollow) {
+        e.currentTarget.className = 'rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 transition-colors';
+      } else {
+        e.currentTarget.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      }
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      autoFollow = false;
+      const afBtn = document.getElementById('btn-autofollow');
+      afBtn.textContent = 'Auto-Follow: Off';
+      afBtn.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      setCameraPreset('default');
+    });
+
+    document.getElementById('btn-export-png').addEventListener('click', exportPNG);
+    document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      const card = document.getElementById('viewport-card');
+      if (!document.fullscreenElement) {
+        if (card.requestFullscreen) card.requestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+    });
+
+    document.getElementById('btn-save-settings').addEventListener('click', saveSettings);
+    document.getElementById('btn-restore-defaults').addEventListener('click', restoreDefaults);
+
+    document.getElementById('btn-record-run').addEventListener('click', () => {
+      const mods = [];
+      if (PARAMS.blockTTX) mods.push('TTX');
+      if (PARAMS.blockTEA) mods.push('TEA');
+      if (PARAMS.myelinated) mods.push('Myelin');
+      if (PARAMS.continuousStim) mods.push('Tonic');
+      if (PARAMS.pairedPulse) mods.push('Paired');
+      comparedRuns.push({
+        label: activePresetName,
+        iStim: PARAMS.iStim,
+        gNa: PARAMS.blockTTX ? PARAMS.gNa * 0.12 : PARAMS.gNa,
+        gK: PARAMS.blockTEA ? PARAMS.gK * 0.22 : PARAMS.gK,
+        tempC: PARAMS.tempC,
+        peakVm: STATE.peakVm,
+        minVm: STATE.minVm,
+        vel: STATE.condVelMs,
+        spikes: STATE.spikeCount,
+        mods: mods.length ? mods.join(', ') : 'Standard'
+      });
+      renderComparisonTable();
+    });
+
+    document.getElementById('btn-clear-runs').addEventListener('click', () => {
+      comparedRuns = [];
+      renderComparisonTable();
+    });
+  }
+
+  let chartFrameCounter = 0;
+
+  function mainLoop(now) {
+    requestAnimationFrame(mainLoop);
+    const rawDt = Math.max(0, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    // 1 real second = 3.2 ms of neurophysiology time at 1x speed (clear visual wave propagation)
+    const simTimeScale = 3.2;
+    let stepped = false;
+    if (isRunning && !STATE.halted) {
+      accumulator += Math.min(rawDt, 0.05) * simTimeScale * playbackSpeed;
+      let subSteps = 0;
+      const maxSubSteps = 48;
+      while (accumulator >= AXON.FIXED_DT && subSteps < maxSubSteps) {
+        stepPhysics(STATE, PARAMS, AXON.FIXED_DT);
+        accumulator -= AXON.FIXED_DT;
+        historyTimer += AXON.FIXED_DT;
+        subSteps++;
+        stepped = true;
+
+        if (historyTimer >= 0.08) {
+          historyTimer = 0;
+          pushHistoryPoint(STATE, computeDerived(STATE, PARAMS));
+        }
+      }
+    }
+
+    const drv = computeDerived(STATE, PARAMS);
+    if (stepped) {
+      updateTelemetryAndCards(STATE, drv);
+      chartFrameCounter++;
+      if (chartFrameCounter >= 3) {
+        chartFrameCounter = 0;
+        updateCharts();
+      }
+    }
+
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function bootstrap() {
+    loadSavedSettings();
+    buildSidebarControls();
+    syncAllControlsFromParams();
+    bindEvents();
+    init2D();
+    initCharts();
+    renderEquations();
+    renderComparisonTable();
+
+    const startWhenReady = () => {
+      if (typeof window.THREE === 'undefined') {
+        setTimeout(startWhenReady, 30);
+        return;
+      }
+      init3D();
+      resetSimulation(true);
+      resizeActiveView();
+
+      const stage = document.querySelector('.viewport-stage');
+      if (stage && typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => resizeActiveView());
+        ro.observe(stage);
+      }
+      window.addEventListener('resize', resizeActiveView);
+      document.addEventListener('fullscreenchange', () => setTimeout(resizeActiveView, 60));
+
+      lastFrameTime = performance.now();
+      requestAnimationFrame(mainLoop);
+    };
+    startWhenReady();
+  }
+
+  window.addEventListener('DOMContentLoaded', bootstrap);
+})();
+</script>
+</body>
+</html>

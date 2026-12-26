@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Edmulation Frontend
 
-## Getting Started
+Next.js 16 web application for **Edmulation** — allowing students to discover, generate, interact with, edit (with version control), and learn from AI-powered 2D/3D educational simulations.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Key Pages & Features
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+* **`/`** — Landing page introducing Edmulation.
+* **`/explore`** — Prompt bar to generate a new simulation from text and/or an attached reference image, featuring:
+  * Embedded **AI model dropdown** inside the prompt textbox (8 Gemini models shared from `lib/models.js`).
+  * **`2D Only` / `2D + 3D` / `3D Only`** render mode selector.
+  * Searchable, filterable gallery of public simulations.
+* **`/dashboard`** — Personal library of your simulations (including the 7 default showcase labs from `Presentable Simulations/` automatically seeded for new accounts), with visibility, settings, edit, and delete controls.
+* **`/simulation/[slug]`** — Interactive simulation viewer:
+  * Renders simulations inside a sandboxed `<iframe sandbox="allow-scripts" srcdoc="...">` (without `allow-same-origin`).
+  * Collapsible **Ask AI** Socket.IO assistant sidebar (`components/SidebarChat.js`) with a draggable split pane.
+  * Owner-only **`Edit vN`** quick link on the right edge leading to the edit & version-control page.
+* **`/simulation/[slug]/edit`** — Owner-only editor with:
+  * **Edit with AI** (plain-English instructions, 8-model dropdown, optional view-mode override).
+  * **Version history** (`v1`, `v2`, `v3`, ...) with active badge and non-destructive **Restore** buttons.
+  * **Basic information** form to edit name, description, category, and tags.
+* **`/aitutor`** — Dedicated AI Tutor chat workspace with attachment support.
+* **`/login` & `/register`** — JWT authentication pages.
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Setup & Running
 
-## Learn More
+1. Install dependencies:
 
-To learn more about Next.js, take a look at the following resources:
+   ```powershell
+   cd frontend
+   npm install
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+2. Create `frontend/.env.local`:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   ```env
+   NEXT_PUBLIC_API_URL=http://localhost:5000/api
+   NEXT_PUBLIC_BACKEND_URL=http://localhost:5000
+   NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
+   ```
 
-## Deploy on Vercel
+3. Start the dev server (or build for production):
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+   ```powershell
+   npm run dev
+   ```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+   Production build check:
+
+   ```powershell
+   npm run build
+   ```
+
+Open [http://localhost:3000](http://localhost:3000). Make sure the Express backend (`backend/`, port `5000`) and FastAPI LLM service (`LLM/`, port `8000`) are running for generation, editing, and AI chat.
+
+---
+
+## Key Frontend Files
+
+* `lib/models.js` — Shared list of selectable Gemini models and render modes.
+* `lib/simulation.js` — API helpers for `generate`, `save`, `getMySimulations`, `getAll`, `getBySlug`, `update`, `aiEdit`, `getVersions`, `restoreVersion`, `delete`, and `changeVisibility`.
+* `app/explore/page.js` — Generation prompt bar (with embedded model dropdown & image compression under Express's `1 MB` JSON limit) and public simulation gallery.
+* `app/simulation/[slug]/SimulationClient.js` — Sandboxed iframe viewer, split-pane **Ask AI** chat, and owner **`Edit vN`** tab.
+* `app/simulation/[slug]/edit/EditSimulationClient.js` — AI edit form, version history list with restore, and metadata editor.

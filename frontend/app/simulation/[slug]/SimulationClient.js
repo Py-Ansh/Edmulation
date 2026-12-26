@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FiMessageSquare } from "react-icons/fi";
+import Link from "next/link";
+import { FiEdit2, FiMessageSquare } from "react-icons/fi";
 
 import SidebarChat from "@/components/SidebarChat";
 import simulationAPI from "@/lib/simulation";
@@ -355,18 +356,37 @@ export default function SimulationClient({ slug }) {
                 </div>
 
                 {!chatOpen && (
-                    <button
-                        type="button"
-                        onClick={() => setChatOpen(true)}
-                        className="fixed right-0 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2 rounded-l-xl bg-zinc-900/90 hover:bg-indigo-600 text-zinc-200 hover:text-white px-2.5 py-4 border border-r-0 border-zinc-700/80 hover:border-indigo-400/50 shadow-xl backdrop-blur-md transition-all cursor-pointer group"
-                        aria-label="Ask AI"
-                        title="Open AI Assistant"
-                    >
-                        <FiMessageSquare size={15} className="text-indigo-400 group-hover:text-white transition-colors" />
-                        <span className="text-[11px] font-medium tracking-wider uppercase [writing-mode:vertical-rl] rotate-180">
-                            Ask AI
-                        </span>
-                    </button>
+                    <div className="fixed right-0 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-2">
+                        {Boolean(
+                            user?.id &&
+                            (simulation.userId?._id || simulation.userId) &&
+                            String(user.id) === String(simulation.userId?._id || simulation.userId)
+                        ) && (
+                            <Link
+                                href={`/simulation/${slug}/edit`}
+                                className="flex flex-col items-center gap-2 rounded-l-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 hover:text-white px-2.5 py-3 border border-r-0 border-zinc-700/80 shadow-xl backdrop-blur-md transition-all group"
+                                aria-label="Edit simulation"
+                                title={`Edit simulation (v${simulation.currentVersion || 1})`}
+                            >
+                                <FiEdit2 size={14} className="text-zinc-400 group-hover:text-white transition-colors" />
+                                <span className="text-[10px] font-medium tracking-wider uppercase [writing-mode:vertical-rl] rotate-180">
+                                    Edit v{simulation.currentVersion || 1}
+                                </span>
+                            </Link>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setChatOpen(true)}
+                            className="flex flex-col items-center gap-2 rounded-l-xl bg-zinc-900/90 hover:bg-indigo-600 text-zinc-200 hover:text-white px-2.5 py-4 border border-r-0 border-zinc-700/80 hover:border-indigo-400/50 shadow-xl backdrop-blur-md transition-all cursor-pointer group"
+                            aria-label="Ask AI"
+                            title="Open AI Assistant"
+                        >
+                            <FiMessageSquare size={15} className="text-indigo-400 group-hover:text-white transition-colors" />
+                            <span className="text-[11px] font-medium tracking-wider uppercase [writing-mode:vertical-rl] rotate-180">
+                                Ask AI
+                            </span>
+                        </button>
+                    </div>
                 )}
 
             </div>

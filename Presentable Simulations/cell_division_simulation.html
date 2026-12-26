@@ -1,0 +1,3045 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <!-- Tailwind CSS v4 + Inter & JetBrains Mono -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/400.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/600.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.1/500.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" crossorigin="anonymous"></script>
+
+  <!-- Chart.js 4.6.3 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+
+  <!-- KaTeX 0.19.1 + mhchem -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/mhchem.min.js" crossorigin="anonymous"></script>
+
+  <!-- Three.js r187 + OrbitControls + RoomEnvironment -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE_NS from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    window.THREE = Object.assign({}, THREE_NS, { OrbitControls, RoomEnvironment });
+  </script>
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: 'Inter', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+  </style>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cell Division Studio — Mitosis, Meiosis & Binary Fission</title>
+
+  <style>
+    * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+    input[type="range"].sim-slider {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      border-radius: 9999px; outline: none; cursor: pointer;
+      background: linear-gradient(to right, #38bdf8 var(--pct, 50%), rgba(255, 255, 255, 0.12) var(--pct, 50%));
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+      border-radius: 9999px; background: #38bdf8; border: 2px solid #09090b;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0, 0, 0, 0.6);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+    }
+    input[type="range"].sim-slider::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 9999px; background: #38bdf8;
+      border: 2px solid #09090b; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+      transition: transform 0.12s ease;
+    }
+    .viewport-stage {
+      position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%;
+      height: clamp(360px, 60vh, 560px); min-height: 280px; overflow: hidden;
+    }
+    @media (max-width: 768px) { .viewport-stage { height: clamp(260px, 46vh, 380px); } }
+    .chart-wrap { position: relative; height: 256px; width: 100%; }
+  </style>
+</head>
+<body class="bg-[#050507] text-zinc-100 font-sans antialiased overflow-x-hidden selection:bg-sky-500/30">
+
+  <!-- Sticky Instrument Header -->
+  <header class="sticky top-0 z-40 min-h-16 border-b border-white/[0.07] bg-[#050507]/90 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-4 px-5 py-3 lg:px-8">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-emerald-400">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="12" r="5"></circle>
+            <circle cx="16" cy="12" r="5"></circle>
+            <circle cx="8" cy="12" r="1.4" fill="currentColor"></circle>
+            <circle cx="16" cy="12" r="1.4" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-3">
+            <h1 class="truncate text-base font-semibold tracking-tight text-zinc-50">
+              Cell Division Studio
+            </h1>
+            <span id="status-pill" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
+              <span id="status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              <span id="status-text">Interphase</span>
+            </span>
+          </div>
+          <p class="hidden truncate text-xs text-zinc-400 mt-0.5 sm:block">
+            Mitosis, Meiosis I &amp; II, and Prokaryotic Binary Fission · Cyclin-CDK &amp; Chromosome Dynamics
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- 3D | 2D Segmented Toggle -->
+        <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" role="group" aria-label="Viewport Mode">
+          <button id="btn-mode-3d" type="button" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30">
+            3D Cell
+          </button>
+          <button id="btn-mode-2d" type="button" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent">
+            2D Schematic
+          </button>
+        </div>
+
+        <div class="hidden h-5 w-px bg-white/[0.08] sm:block"></div>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-export-png" type="button" title="Download PNG Snapshot" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <path d="m21 15-5-5L5 21"></path>
+            </svg>
+            <span>PNG</span>
+          </button>
+
+          <button id="btn-export-csv" type="button" title="Download Cell-Cycle CSV" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>CSV</span>
+          </button>
+
+          <button id="btn-fullscreen" type="button" title="Toggle Fullscreen" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span class="hidden sm:inline">Fullscreen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Spacious Workspace Grid -->
+  <main class="mx-auto grid max-w-[1720px] grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-8 lg:px-8 lg:py-8">
+
+    <!-- Left Sticky Controls Sidebar -->
+    <aside class="flex flex-col gap-5 lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto lg:pr-1.5">
+
+      <!-- Presets Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-3.5 flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Division Types</h2>
+          <span id="active-preset-badge" class="truncate max-w-[155px] rounded-full bg-sky-500/15 border border-sky-400/20 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">Mitosis (2n = 4)</span>
+        </div>
+        <div id="preset-grid" class="grid grid-cols-2 gap-2"></div>
+      </section>
+
+      <!-- Parameters Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Cellular Parameters</h2>
+          <span class="text-[11px] text-zinc-500">µm / hrs</span>
+        </div>
+        <div id="slider-container" class="flex flex-col gap-5"></div>
+      </section>
+
+      <!-- Checkpoints, Errors & Overlays Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <h2 class="mb-3.5 text-xs font-semibold uppercase tracking-widest text-zinc-400">Checkpoints &amp; Visuals</h2>
+        <div id="toggle-container" class="flex flex-col gap-5"></div>
+
+        <div class="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/[0.07] pt-4">
+          <button id="btn-save-settings" type="button" class="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/20">
+            Save Setup
+          </button>
+          <button id="btn-restore-defaults" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/70 px-3 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700/80 hover:text-white">
+            Reset All
+          </button>
+        </div>
+        <p id="settings-feedback" class="mt-2 min-h-[16px] text-center font-mono text-[11px] text-emerald-400"></p>
+      </section>
+    </aside>
+
+    <!-- Right Main Instrumentation Column -->
+    <div class="flex min-w-0 flex-col gap-6">
+
+      <!-- 1. Viewport Card (Unobstructed Stage + Unified Control Dock) -->
+      <section id="viewport-card" class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] overflow-hidden">
+        <!-- Strictly Unobstructed Canvas Stage -->
+        <div class="viewport-stage bg-[#060911]">
+          <div id="view-3d" class="h-full w-full"></div>
+          <canvas id="view-2d" class="hidden h-full w-full block"></canvas>
+        </div>
+
+        <!-- Unified Control & Camera Dock -->
+        <div class="border-t border-white/[0.08] bg-zinc-950/80 px-5 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <!-- Playback Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-play-pause" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-sky-400">
+                <span id="play-icon">❚❚</span>
+                <span id="play-label">Pause</span>
+              </button>
+              <button id="btn-step" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Step
+              </button>
+              <button id="btn-reset" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Reset
+              </button>
+              <button id="btn-replay" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Replay
+              </button>
+
+              <!-- Speed Multiplier Pills -->
+              <div class="ml-1 inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="speed-pills">
+                <button type="button" data-speed="0.25" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.25×</button>
+                <button type="button" data-speed="0.5" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.5×</button>
+                <button type="button" data-speed="1" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors">1×</button>
+                <button type="button" data-speed="2" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">2×</button>
+                <button type="button" data-speed="4" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">4×</button>
+              </div>
+            </div>
+
+            <!-- 3D Camera Presets & Follow Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="cam-pills">
+                <button type="button" data-cam="default" class="rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors">Default</button>
+                <button type="button" data-cam="side" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Side</button>
+                <button type="button" data-cam="front" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Front</button>
+                <button type="button" data-cam="top" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Top</button>
+                <button type="button" data-cam="follow" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Follow</button>
+              </div>
+
+              <button id="btn-autofollow" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Auto-Follow: Off
+              </button>
+              <button id="btn-reset-cam" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Reset View
+              </button>
+            </div>
+          </div>
+
+          <!-- Spacious Chromosomal & Organelle Legend Strip -->
+          <div class="mt-3.5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.06] pt-3 text-xs text-zinc-400">
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-rose-400"></span>Maternal Chromosomes</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-sky-400"></span>Paternal Chromosomes</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>Spindle Fibers / Circular DNA</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Centrosomes / FtsZ Ring</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-violet-400"></span>Nuclear Envelope</span>
+            <span class="ml-auto hidden font-mono text-[11px] text-zinc-500 xl:inline">Drag to orbit · Scroll to zoom</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Live Telemetry Strip (Spacious 8-Readout Instrument Panel) -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Live Cellular Telemetry</h2>
+          <span id="tel-mode-badge" class="font-mono text-[11px] text-zinc-500">Eukaryotic Somatic Mitosis · 1 Cycle</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-4">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Cycle Time &amp; Progress</div>
+            <div id="tel-t" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">0.0 h (0%)</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Active Phase</div>
+            <div id="tel-phase" class="mt-1.5 font-sans text-base font-semibold text-emerald-300">Interphase (G₁)</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Ploidy per Cell</div>
+            <div id="tel-ploidy" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-sky-300">2n = 4</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">DNA Content / Cell</div>
+            <div id="tel-dna" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-violet-300">2.00 C</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Active Cell Count</div>
+            <div id="tel-cells" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-amber-300">1 cell</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Cyclin B / CDK1 (MPF)</div>
+            <div id="tel-mpf" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-rose-300">0.08</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Pole Separation</div>
+            <div id="tel-poles" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-cyan-300">4.0 µm</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Cleavage Furrow</div>
+            <div id="tel-furrow" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">20.0 µm</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Four Analytical Summary Metric Cards -->
+      <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Daughter Outcome</span>
+            <span class="rounded-md bg-emerald-500/10 border border-emerald-400/20 px-2 py-0.5 font-mono text-[11px] text-emerald-300">Result</span>
+          </div>
+          <div id="card-outcome" class="mt-3 font-sans text-lg font-semibold text-zinc-50">2 Identical (2n)</div>
+          <div id="card-outcome-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Clonal diploid somatic daughters</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Genetic Diversity</span>
+            <span class="rounded-md bg-rose-500/10 border border-rose-400/20 px-2 py-0.5 font-mono text-[11px] text-rose-300">2ⁿ + X</span>
+          </div>
+          <div id="card-diversity" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">1 (Clonal)</div>
+          <div id="card-diversity-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">No crossing-over in mitosis</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Surface / Volume</span>
+            <span class="rounded-md bg-sky-500/10 border border-sky-400/20 px-2 py-0.5 font-mono text-[11px] text-sky-300">SA / V</span>
+          </div>
+          <div id="card-sav" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">0.30 µm⁻¹</div>
+          <div id="card-sav-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Restored by cytokinesis split</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Checkpoint Status</span>
+            <span class="rounded-md bg-amber-500/10 border border-amber-400/20 px-2 py-0.5 font-mono text-[11px] text-amber-300">SAC</span>
+          </div>
+          <div id="card-sac" class="mt-3 font-sans text-lg font-semibold text-zinc-50">Normal Progression</div>
+          <div id="card-sac-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Euploid segregation intact</div>
+        </div>
+      </section>
+
+      <!-- 4. Four Synchronized Real-Time Linear-Axis Chart.js Graphs -->
+      <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">DNA Content (C-Value) &amp; Chromosomes per Cell</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">S-phase replication doubling and halving across division rounds</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">C / n vs h</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-dna"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Biochemical Cell-Cycle Regulators</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Cyclin B / CDK1 (MPF), APC/C-Separase switch, and contractile ring activity</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">0 – 1 vs h</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-regulators"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Spindle Pole Separation &amp; Furrow Constriction</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Anaphase spindle elongation vs. actomyosin / FtsZ ring pinching</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">µm vs h</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-morph"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Surface-Area-to-Volume Ratio (SA / V)</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Diffusion efficiency dips during growth and rebounds after cytokinesis</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">µm⁻¹ vs h</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-sav"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Comparison Mode Table -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Cell Division Comparison Matrix</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Record Mitosis, Meiosis, Binary Fission, and nondisjunction runs side by side.</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button id="btn-record-run" type="button" class="rounded-xl border border-sky-400/30 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/25">
+              + Record Run
+            </button>
+            <button id="btn-clear-runs" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/80 px-3.5 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white">
+              Clear Runs
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-white/[0.06] bg-zinc-950/40">
+          <table class="w-full text-left font-mono text-xs">
+            <thead>
+              <tr class="border-b border-white/[0.08] bg-zinc-950/60 text-[11px] text-zinc-400">
+                <th class="px-4 py-3 font-medium">#</th>
+                <th class="px-4 py-3 font-sans font-medium">Experiment</th>
+                <th class="px-4 py-3 font-sans font-medium">Division Type</th>
+                <th class="px-4 py-3 font-medium">Parent</th>
+                <th class="px-4 py-3 font-medium">Daughters</th>
+                <th class="px-4 py-3 font-medium">DNA Path</th>
+                <th class="px-4 py-3 font-medium">Crossover</th>
+                <th class="px-4 py-3 font-medium">SA/V (µm⁻¹)</th>
+                <th class="px-4 py-3 font-sans font-medium">Status / Error</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-tbody" class="divide-y divide-white/[0.05] text-zinc-200">
+              <tr>
+                <td colspan="9" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">
+                  No runs recorded yet. Click "Record Run" to compare division mechanisms.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. KaTeX Governing Equations Grid -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Governing Cell-Cycle &amp; Cytokinesis Relations</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Quantitative ploidy conservation, Cyclin-CDK oscillation, spindle mechanics, and genetic combinatorics.</p>
+          </div>
+          <span class="rounded-md bg-zinc-950/80 border border-white/[0.07] px-2.5 py-1 font-mono text-[11px] text-zinc-400">Cell Biology Biophysics</span>
+        </div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-emerald-300">1. Ploidy &amp; DNA Content Conservation</div>
+            <div id="eq-1" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-rose-300">2. Cyclin B / CDK1 &amp; APC/C Switch Kinetics</div>
+            <div id="eq-2" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-sky-300">3. Surface-Area-to-Volume Diffusion Scaling</div>
+            <div id="eq-3" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-amber-300">4. Contractile Ring &amp; Cleavage Furrow Pinching</div>
+            <div id="eq-4" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-violet-300">5. Meiotic Independent Assortment &amp; Recombination</div>
+            <div id="eq-5" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-cyan-300">6. Exponential Cell Population Growth</div>
+            <div id="eq-6" class="text-zinc-100"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. HELPERS (Strict fmt / clamp / procedural textures / sprites / slider)
+  // =========================================================================
+  const fmt = (v, d = 2, fallback = '0.00') => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toFixed(d) : fallback;
+  };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+  const lerp = (a, b, t) => a + (b - a) * clamp(t, 0, 1);
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp((x - e0) / Math.max(1e-6, e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  function makeCanvasTexture(width, height, drawFn, repeatX = 1, repeatY = 1) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    drawFn(ctx, width, height);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeLabelSprite(initialText, options = {}) {
+    const w = options.width || 380;
+    const h = options.height || 66;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const redraw = (text, accent = options.accent || '#38bdf8') => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(8, 11, 18, 0.88)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      const r = 14;
+      ctx.beginPath();
+      ctx.moveTo(r, 4);
+      ctx.lineTo(w - r, 4);
+      ctx.quadraticCurveTo(w - 4, 4, w - 4, r);
+      ctx.lineTo(w - 4, h - r);
+      ctx.quadraticCurveTo(w - 4, h - 4, w - r, h - 4);
+      ctx.lineTo(r, h - 4);
+      ctx.quadraticCurveTo(4, h - 4, 4, h - r);
+      ctx.lineTo(4, r);
+      ctx.quadraticCurveTo(4, 4, r, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f4f4f5';
+      ctx.font = options.font || '600 21px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h / 2 + 1);
+      tex.needsUpdate = true;
+    };
+
+    redraw(initialText);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    const scaleX = options.scaleX || 1.85;
+    sprite.scale.set(scaleX, scaleX * (h / w), 1);
+    sprite.userData.redraw = redraw;
+    return sprite;
+  }
+
+  function updateSliderTrack(inputEl) {
+    const min = Number(inputEl.min);
+    const max = Number(inputEl.max);
+    const val = Number(inputEl.value);
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    inputEl.style.setProperty('--pct', pct + '%');
+  }
+
+  // =========================================================================
+  // 2. DEFAULT_PARAMS, PRESETS (8 Distinct Biological Regimes), PARAMS
+  // =========================================================================
+  const STORAGE_KEY = 'cell_division_studio_v1';
+
+  const DEFAULT_PARAMS = {
+    divisionType: 'mitosis', // 'mitosis' | 'meiosis' | 'binary_fission'
+    homologPairs: 2,         // n = 2 -> 2n = 4 chromosomes (1 to 3 pairs -> 2 to 6 chroms)
+    cycleHours: 24.0,        // Total cycle duration (hours; ~0.5 h for fast bacteria)
+    cellRadiusUm: 10.0,      // Base parent cell radius in micrometers
+    crossoverPct: 50,        // % homologous pairs undergoing chiasmata exchange in Meiosis I
+    tempC: 37.0,             // Incubation temperature scaling reaction speed
+    enableCrossover: true,
+    enableNondisjunction: false,
+    inhibitSpindle: false,   // Colchicine / Nocodazole SAC Metaphase arrest
+    autoLoop: true,
+    showSpindle: true,
+    showNuclearEnv: true,
+    showVectors: true
+  };
+
+  const PRESETS = [
+    {
+      id: 'mitosis_std',
+      name: 'Mitosis (2n = 4)',
+      shortDesc: 'Somatic 2n → 2 × 2n',
+      params: {
+        divisionType: 'mitosis', homologPairs: 2, cycleHours: 24.0, cellRadiusUm: 10.0,
+        crossoverPct: 0, tempC: 37.0,
+        enableCrossover: false, enableNondisjunction: false, inhibitSpindle: false,
+        autoLoop: true, showSpindle: true, showNuclearEnv: true, showVectors: true
+      }
+    },
+    {
+      id: 'meiosis_full',
+      name: 'Meiosis I & II',
+      shortDesc: 'Gametes 2n → 4 × n',
+      params: {
+        divisionType: 'meiosis', homologPairs: 2, cycleHours: 36.0, cellRadiusUm: 11.0,
+        crossoverPct: 100, tempC: 37.0,
+        enableCrossover: true, enableNondisjunction: false, inhibitSpindle: false,
+        autoLoop: true, showSpindle: true, showNuclearEnv: true, showVectors: true
+      }
+    },
+    {
+      id: 'binary_fission',
+      name: 'Binary Fission',
+      shortDesc: 'Prokaryotic E. coli split',
+      params: {
+        divisionType: 'binary_fission', homologPairs: 1, cycleHours: 0.5, cellRadiusUm: 2.0,
+        crossoverPct: 0, tempC: 37.0,
+        enableCrossover: false, enableNondisjunction: false, inhibitSpindle: false,
+        autoLoop: true, showSpindle: true, showNuclearEnv: false, showVectors: true
+      }
+    },
+    {
+      id: 'meiosis_crossover',
+      name: 'High Recombination',
+      shortDesc: '3 pairs + chiasmata swap',
+      params: {
+        divisionType: 'meiosis', homologPairs: 3, cycleHours: 36.0, cellRadiusUm: 11.5,
+        crossoverPct: 100, tempC: 37.0,
+        enableCrossover: true, enableNondisjunction: false, inhibitSpindle: false,
+        autoLoop: true, showSpindle: true, showNuclearEnv: true, showVectors: true
+      }
+    },
+    {
+      id: 'nondisjunction',
+      name: 'Nondisjunction',
+      shortDesc: 'Meiosis I aneuploid error',
+      params: {
+        divisionType: 'meiosis', homologPairs: 2, cycleHours: 36.0, cellRadiusUm: 11.0,
+        crossoverPct: 50, tempC: 37.0,
+        enableCrossover: true, enableNondisjunction: true, inhibitSpindle: false,
+        autoLoop: true, showSpindle: true, showNuclearEnv: true, showVectors: true
+      }
+    },
+    {
+      id: 'colchicine_arrest',
+      name: 'Colchicine Arrest',
+      shortDesc: 'SAC metaphase block',
+      params: {
+        divisionType: 'mitosis', homologPairs: 2, cycleHours: 24.0, cellRadiusUm: 10.0,
+        crossoverPct: 0, tempC: 37.0,
+        enableCrossover: false, enableNondisjunction: false, inhibitSpindle: true,
+        autoLoop: false, showSpindle: true, showNuclearEnv: true, showVectors: true
+      }
+    },
+    {
+      id: 'mitosis_6',
+      name: 'Mitosis (2n = 6)',
+      shortDesc: 'Dense metaphase plate',
+      params: {
+        divisionType: 'mitosis', homologPairs: 3, cycleHours: 24.0, cellRadiusUm: 11.0,
+        crossoverPct: 0, tempC: 37.0,
+        enableCrossover: false, enableNondisjunction: false, inhibitSpindle: false,
+        autoLoop: true, showSpindle: true, showNuclearEnv: true, showVectors: true
+      }
+    },
+    {
+      id: 'rapid_fission',
+      name: 'Fast Fission (42°C)',
+      shortDesc: 'Rapid Z-ring septation',
+      params: {
+        divisionType: 'binary_fission', homologPairs: 1, cycleHours: 0.35, cellRadiusUm: 1.8,
+        crossoverPct: 0, tempC: 42.0,
+        enableCrossover: false, enableNondisjunction: false, inhibitSpindle: false,
+        autoLoop: true, showSpindle: true, showNuclearEnv: false, showVectors: true
+      }
+    }
+  ];
+
+  let PARAMS = Object.assign({}, DEFAULT_PARAMS);
+  let activePresetName = PRESETS[0].name;
+
+  // =========================================================================
+  // 3. PURE CELL-CYCLE & BIOPHYSICS KERNEL (ZERO DOM / THREE CALLS)
+  // =========================================================================
+  const SIM = {
+    FIXED_DT: 0.004,
+    CYCLE_SECONDS_AT_1X: 16.0
+  };
+
+  function createInitialState(p) {
+    return {
+      u: 0.0,            // Normalized cycle coordinate in [0, 1]
+      cycleCount: 0,
+      tHours: 0.0,
+      simSec: 0.0,
+      arrested: false,
+      halted: false
+    };
+  }
+
+  function stepPhysics(state, p, dt) {
+    if (state.halted) return;
+
+    // Temperature rate factor Q10 ~ 2.0 centered at 37 C
+    const q10 = Math.pow(2.0, (p.tempC - 37.0) / 10.0);
+    const baseRate = 1.0 / (p.divisionType === 'meiosis' ? 22.0 : (p.divisionType === 'binary_fission' ? 12.0 : SIM.CYCLE_SECONDS_AT_1X));
+    const du = dt * baseRate * q10;
+
+    // Spindle Assembly Checkpoint (Colchicine arrest) halts progression at Metaphase / Metaphase I
+    const arrestPoint = p.divisionType === 'meiosis' ? 0.38 : 0.52;
+    if (p.inhibitSpindle && p.divisionType !== 'binary_fission' && state.u >= arrestPoint) {
+      state.u = arrestPoint;
+      state.arrested = true;
+      state.simSec += dt;
+      state.tHours += du * p.cycleHours;
+      return;
+    }
+
+    state.arrested = false;
+    state.u += du;
+    state.simSec += dt;
+    state.tHours += du * p.cycleHours;
+
+    if (state.u >= 1.0) {
+      if (p.autoLoop) {
+        state.u -= 1.0;
+        state.cycleCount++;
+      } else {
+        state.u = 1.0;
+        state.halted = true;
+      }
+    }
+  }
+
+  function computeDerived(state, p) {
+    const u = state.u;
+    const type = p.divisionType;
+    const nPairs = Math.round(p.homologPairs); // n
+    const twoN = 2 * nPairs;
+    const R0 = p.cellRadiusUm;
+
+    let phaseName = 'Interphase';
+    let phaseShort = 'Interphase';
+    let dnaC = 2.0;
+    let chromsPerCell = twoN;
+    let ploidyStr = '2n = ' + twoN;
+    let cellCount = 1;
+    let mpf = 0.08;
+    let apc = 0.05;
+    let ringActivity = 0.0;
+    let poleSepUm = R0 * 0.4;
+    let furrowDiamUm = R0 * 2.0;
+    let envAlpha = 1.0;
+    let condense = 0.0;
+    let crossoverDone = false;
+    let subPhaseT = 0.0;
+    let stageCode = 'interphase';
+
+    if (type === 'mitosis') {
+      // Mitosis timeline u in [0, 1]:
+      // 0.00-0.25 Interphase (G1 -> S -> G2)
+      // 0.25-0.42 Prophase (condensation, NEBD, spindle build)
+      // 0.42-0.56 Metaphase (alignment on equator, SAC)
+      // 0.56-0.74 Anaphase (sister chromatid separation)
+      // 0.74-0.90 Telophase & Cytokinesis (furrow pinch, NE reform)
+      // 0.90-1.00 Daughter G1 Cells (2 identical 2n cells)
+      if (u < 0.25) {
+        stageCode = 'interphase';
+        subPhaseT = u / 0.25;
+        phaseName = u < 0.08 ? 'Interphase (G₁)' : (u < 0.19 ? 'Interphase (S-Phase)' : 'Interphase (G₂)');
+        phaseShort = phaseName;
+        dnaC = 2.0 + 2.0 * smoothstep(0.08, 0.19, u);
+        mpf = 0.08 + 0.35 * smoothstep(0.16, 0.25, u);
+        condense = 0.15 * smoothstep(0.19, 0.25, u);
+        poleSepUm = R0 * (0.25 + 0.35 * smoothstep(0.15, 0.25, u));
+      } else if (u < 0.42) {
+        stageCode = 'prophase';
+        subPhaseT = (u - 0.25) / 0.17;
+        phaseName = 'Prophase';
+        phaseShort = 'Prophase';
+        dnaC = 4.0;
+        mpf = 0.43 + 0.50 * subPhaseT;
+        condense = 0.15 + 0.85 * subPhaseT;
+        envAlpha = 1.0 - smoothstep(0.32, 0.42, u);
+        poleSepUm = R0 * (0.60 + 0.85 * subPhaseT);
+      } else if (u < 0.56) {
+        stageCode = 'metaphase';
+        subPhaseT = (u - 0.42) / 0.14;
+        phaseName = state.arrested ? 'Metaphase Arrest (SAC)' : 'Metaphase';
+        phaseShort = state.arrested ? 'Arrested' : 'Metaphase';
+        dnaC = 4.0;
+        mpf = state.arrested ? 0.98 : (0.93 + 0.07 * Math.sin(subPhaseT * Math.PI));
+        apc = state.arrested ? 0.04 : smoothstep(0.50, 0.56, u) * 0.7;
+        condense = 1.0;
+        envAlpha = 0.0;
+        poleSepUm = R0 * 1.48;
+      } else if (u < 0.74) {
+        stageCode = 'anaphase';
+        subPhaseT = (u - 0.56) / 0.18;
+        phaseName = 'Anaphase';
+        phaseShort = 'Anaphase';
+        dnaC = 4.0;
+        mpf = 0.95 * (1.0 - smoothstep(0.56, 0.68, u));
+        apc = 0.7 + 0.3 * Math.sin(subPhaseT * Math.PI);
+        condense = 1.0;
+        envAlpha = 0.0;
+        poleSepUm = R0 * (1.48 + 0.72 * subPhaseT);
+        ringActivity = smoothstep(0.66, 0.74, u) * 0.35;
+        furrowDiamUm = R0 * 2.0 * (1.0 - 0.18 * smoothstep(0.66, 0.74, u));
+      } else if (u < 0.90) {
+        stageCode = 'telophase';
+        subPhaseT = (u - 0.74) / 0.16;
+        phaseName = 'Telophase & Cytokinesis';
+        phaseShort = 'Cytokinesis';
+        const splitProg = smoothstep(0.74, 0.88, u);
+        dnaC = splitProg > 0.85 ? 2.0 : 4.0;
+        cellCount = splitProg > 0.85 ? 2 : 1;
+        mpf = 0.08;
+        apc = 0.7 * (1.0 - subPhaseT);
+        ringActivity = 0.35 + 0.65 * Math.sin(subPhaseT * Math.PI);
+        condense = 1.0 - 0.65 * subPhaseT;
+        envAlpha = smoothstep(0.78, 0.90, u);
+        poleSepUm = R0 * (2.20 + 0.25 * subPhaseT);
+        furrowDiamUm = R0 * 2.0 * (0.82 * (1.0 - splitProg));
+      } else {
+        stageCode = 'daughters';
+        subPhaseT = (u - 0.90) / 0.10;
+        phaseName = 'Two Daughter Cells (G₁)';
+        phaseShort = '2 Daughters';
+        dnaC = 2.0;
+        cellCount = 2;
+        mpf = 0.06;
+        apc = 0.05;
+        ringActivity = 0.0;
+        condense = 0.35 * (1.0 - subPhaseT);
+        envAlpha = 1.0;
+        poleSepUm = R0 * 2.48;
+        furrowDiamUm = 0.0;
+      }
+
+      if (p.enableNondisjunction && cellCount === 2) {
+        ploidyStr = (twoN + 1) + ' / ' + (twoN - 1);
+      } else {
+        ploidyStr = '2n = ' + twoN;
+      }
+    } else if (type === 'meiosis') {
+      // Meiosis I (0.00 - 0.56) + Meiosis II (0.56 - 1.00)
+      crossoverDone = p.enableCrossover && p.crossoverPct > 0 && u >= 0.24;
+      if (u < 0.14) {
+        stageCode = 'm_interphase';
+        subPhaseT = u / 0.14;
+        phaseName = u < 0.09 ? 'Pre-Meiotic S-Phase' : 'G₂ Preparation';
+        phaseShort = 'S-Phase';
+        dnaC = 2.0 + 2.0 * smoothstep(0.02, 0.10, u);
+        mpf = 0.10 + 0.25 * smoothstep(0.09, 0.14, u);
+        condense = 0.15 * smoothstep(0.09, 0.14, u);
+        poleSepUm = R0 * (0.3 + 0.3 * subPhaseT);
+      } else if (u < 0.30) {
+        stageCode = 'prophase1';
+        subPhaseT = (u - 0.14) / 0.16;
+        phaseName = (p.enableCrossover && p.crossoverPct > 0 && subPhaseT > 0.45) ? 'Prophase I (Crossing-Over)' : 'Prophase I (Synapsis)';
+        phaseShort = 'Prophase I';
+        dnaC = 4.0;
+        mpf = 0.35 + 0.58 * subPhaseT;
+        condense = 0.15 + 0.85 * subPhaseT;
+        envAlpha = 1.0 - smoothstep(0.22, 0.30, u);
+        poleSepUm = R0 * (0.6 + 0.8 * subPhaseT);
+      } else if (u < 0.40) {
+        stageCode = 'metaphase1';
+        subPhaseT = (u - 0.30) / 0.10;
+        phaseName = state.arrested ? 'Metaphase I Arrest (SAC)' : 'Metaphase I (Tetrads)';
+        phaseShort = state.arrested ? 'Arrested' : 'Metaphase I';
+        dnaC = 4.0;
+        mpf = 0.96;
+        apc = state.arrested ? 0.04 : smoothstep(0.36, 0.40, u) * 0.65;
+        condense = 1.0;
+        envAlpha = 0.0;
+        poleSepUm = R0 * 1.45;
+      } else if (u < 0.50) {
+        stageCode = 'anaphase1';
+        subPhaseT = (u - 0.40) / 0.10;
+        phaseName = p.enableNondisjunction ? 'Anaphase I (Nondisjunction!)' : 'Anaphase I (Homologs Split)';
+        phaseShort = 'Anaphase I';
+        dnaC = 4.0;
+        mpf = 0.96 * (1.0 - 0.65 * subPhaseT);
+        apc = 0.85;
+        condense = 1.0;
+        envAlpha = 0.0;
+        poleSepUm = R0 * (1.45 + 0.65 * subPhaseT);
+        ringActivity = smoothstep(0.45, 0.50, u) * 0.4;
+      } else if (u < 0.60) {
+        stageCode = 'telophase1';
+        subPhaseT = (u - 0.50) / 0.10;
+        phaseName = 'Telophase I & Cytokinesis I';
+        phaseShort = 'Cytokinesis I';
+        const sp1 = smoothstep(0.50, 0.58, u);
+        cellCount = sp1 > 0.75 ? 2 : 1;
+        dnaC = sp1 > 0.75 ? 2.0 : 4.0;
+        chromsPerCell = sp1 > 0.75 ? nPairs : twoN;
+        mpf = 0.32;
+        apc = 0.3 * (1.0 - subPhaseT);
+        ringActivity = 0.4 + 0.6 * Math.sin(subPhaseT * Math.PI);
+        condense = 0.88;
+        envAlpha = 0.5 * Math.sin(subPhaseT * Math.PI);
+        poleSepUm = R0 * 2.1;
+        furrowDiamUm = R0 * 2.0 * (1.0 - sp1);
+      } else if (u < 0.72) {
+        stageCode = 'metaphase2';
+        subPhaseT = (u - 0.60) / 0.12;
+        phaseName = 'Metaphase II';
+        phaseShort = 'Metaphase II';
+        cellCount = 2;
+        dnaC = 2.0;
+        chromsPerCell = nPairs;
+        mpf = 0.35 + 0.58 * subPhaseT;
+        apc = smoothstep(0.68, 0.72, u) * 0.6;
+        condense = 1.0;
+        envAlpha = 0.0;
+        poleSepUm = R0 * 1.15;
+        furrowDiamUm = R0 * 1.5;
+      } else if (u < 0.83) {
+        stageCode = 'anaphase2';
+        subPhaseT = (u - 0.72) / 0.11;
+        phaseName = 'Anaphase II (Chromatids Split)';
+        phaseShort = 'Anaphase II';
+        cellCount = 2;
+        dnaC = 2.0;
+        chromsPerCell = nPairs;
+        mpf = 0.92 * (1.0 - smoothstep(0.72, 0.81, u));
+        apc = 0.92;
+        condense = 1.0;
+        envAlpha = 0.0;
+        poleSepUm = R0 * (1.15 + 0.55 * subPhaseT);
+        ringActivity = smoothstep(0.77, 0.83, u) * 0.45;
+        furrowDiamUm = R0 * 1.5 * (1.0 - 0.2 * smoothstep(0.77, 0.83, u));
+      } else if (u < 0.93) {
+        stageCode = 'telophase2';
+        subPhaseT = (u - 0.83) / 0.10;
+        phaseName = 'Telophase II & Cytokinesis II';
+        phaseShort = 'Cytokinesis II';
+        const sp2 = smoothstep(0.83, 0.91, u);
+        cellCount = sp2 > 0.75 ? 4 : 2;
+        dnaC = sp2 > 0.75 ? 1.0 : 2.0;
+        chromsPerCell = nPairs;
+        mpf = 0.07;
+        apc = 0.4 * (1.0 - subPhaseT);
+        ringActivity = 0.45 + 0.55 * Math.sin(subPhaseT * Math.PI);
+        condense = 1.0 - 0.65 * subPhaseT;
+        envAlpha = smoothstep(0.86, 0.93, u);
+        poleSepUm = R0 * 1.75;
+        furrowDiamUm = R0 * 1.2 * (1.0 - sp2);
+      } else {
+        stageCode = 'gametes';
+        subPhaseT = (u - 0.93) / 0.07;
+        phaseName = 'Four Haploid Gametes (n)';
+        phaseShort = '4 Gametes';
+        cellCount = 4;
+        dnaC = 1.0;
+        chromsPerCell = nPairs;
+        mpf = 0.06;
+        apc = 0.05;
+        ringActivity = 0.0;
+        condense = 0.35 * (1.0 - subPhaseT);
+        envAlpha = 1.0;
+        poleSepUm = R0 * 1.85;
+        furrowDiamUm = 0.0;
+      }
+
+      if (cellCount === 1) {
+        ploidyStr = '2n = ' + twoN;
+      } else if (p.enableNondisjunction) {
+        ploidyStr = (nPairs + 1) + ' / ' + (nPairs - 1) + ' (Aneuploid)';
+      } else {
+        ploidyStr = 'n = ' + nPairs + ' (Haploid)';
+      }
+    } else {
+      // Prokaryotic Binary Fission (0.00 - 1.00):
+      // 0.00-0.38 OriC Replication & Elongation
+      // 0.38-0.66 Chromosome Segregation (ParAB)
+      // 0.66-0.88 FtsZ Z-Ring Septation
+      // 0.88-1.00 Two Identical Bacterial Daughters
+      envAlpha = 0.0;
+      if (u < 0.38) {
+        stageCode = 'bf_rep';
+        subPhaseT = u / 0.38;
+        phaseName = 'DNA Replication (OriC)';
+        phaseShort = 'Replication';
+        dnaC = 1.0 + 1.0 * smoothstep(0.05, 0.36, u);
+        mpf = 0.25 + 0.65 * Math.sin(subPhaseT * Math.PI); // DnaA replication initiator proxy
+        apc = 0.05;
+        poleSepUm = R0 * (0.4 + 0.9 * subPhaseT);
+        furrowDiamUm = R0 * 1.1;
+      } else if (u < 0.66) {
+        stageCode = 'bf_seg';
+        subPhaseT = (u - 0.38) / 0.28;
+        phaseName = 'Nucleoid Segregation & Elongation';
+        phaseShort = 'Segregation';
+        dnaC = 2.0;
+        mpf = 0.20;
+        apc = 0.4 + 0.45 * subPhaseT; // ParAB partition activity proxy
+        ringActivity = smoothstep(0.55, 0.66, u) * 0.4;
+        poleSepUm = R0 * (1.3 + 1.5 * subPhaseT);
+        furrowDiamUm = R0 * 1.1;
+      } else if (u < 0.88) {
+        stageCode = 'bf_sept';
+        subPhaseT = (u - 0.66) / 0.22;
+        phaseName = 'FtsZ Z-Ring Septation';
+        phaseShort = 'Septation';
+        const sp = smoothstep(0.66, 0.86, u);
+        cellCount = sp > 0.82 ? 2 : 1;
+        dnaC = sp > 0.82 ? 1.0 : 2.0;
+        mpf = 0.12;
+        apc = 0.8 * (1.0 - subPhaseT);
+        ringActivity = 0.4 + 0.6 * Math.sin(subPhaseT * Math.PI);
+        poleSepUm = R0 * (2.8 + 0.4 * subPhaseT);
+        furrowDiamUm = R0 * 1.1 * (1.0 - sp);
+      } else {
+        stageCode = 'bf_done';
+        subPhaseT = (u - 0.88) / 0.12;
+        phaseName = 'Two Bacterial Daughters';
+        phaseShort = '2 Daughters';
+        cellCount = 2;
+        dnaC = 1.0;
+        mpf = 0.10;
+        apc = 0.05;
+        ringActivity = 0.0;
+        poleSepUm = R0 * 3.25;
+        furrowDiamUm = 0.0;
+      }
+      chromsPerCell = 1;
+      ploidyStr = '1n (Circular)';
+    }
+
+    // Surface-Area-to-Volume Ratio (SA/V in um^-1)
+    // Growth swells radius up to ~1.22*R0 before division; splitting restores higher SA/V!
+    const growthFactor = cellCount === 1 ? (1.0 + 0.22 * Math.sin(Math.min(1, u * 1.25) * Math.PI * 0.5)) : (cellCount === 2 ? 0.94 : 0.78);
+    const rEff = R0 * growthFactor;
+    const saToV = type === 'binary_fission' ? (2.4 / Math.max(0.4, rEff * 0.65)) : (3.0 / Math.max(1.0, rEff));
+
+    // Genetic diversity calculation
+    const assortCombos = type === 'meiosis' ? Math.pow(2, nPairs) : 1;
+    const hasRec = type === 'meiosis' && p.enableCrossover && p.crossoverPct > 0;
+
+    return {
+      u, type, nPairs, twoN, stageCode, subPhaseT,
+      phaseName, phaseShort, dnaC, chromsPerCell, ploidyStr, cellCount,
+      mpf, apc, ringActivity, poleSepUm, furrowDiamUm, envAlpha, condense,
+      crossoverDone, saToV, assortCombos, hasRec
+    };
+  }
+
+  // Runtime state & history
+  let STATE = createInitialState(PARAMS);
+  let HISTORY = [];
+  const MAX_HISTORY = 800;
+
+  let isRunning = true;
+  let playbackSpeed = 1.0;
+  let viewMode = '3d';
+  let autoFollow = false;
+  let currentCamPreset = 'default';
+  let accumulator = 0.0;
+  let historyTimer = 0.0;
+  let lastFrameTime = performance.now();
+  let comparedRuns = [];
+
+  // =========================================================================
+  // 4. THREE.JS r187 STUDIO 3D MODULE (Eukaryotic & Prokaryotic Cell Studio)
+  // =========================================================================
+  const CELL_Y = 2.65;
+
+  const scene3D = {
+    initialized: false,
+    container: null,
+    renderer: null,
+    scene: null,
+    camera: null,
+    controls: null,
+    // Eukaryotic assemblies
+    eukGroup: null,
+    cellLobes: [],
+    nucEnvelopes: [],
+    furrowRings: [],
+    centrosomes: [],
+    spindleLines: null,
+    spindlePos: null,
+    chromGroups: [],
+    // Prokaryotic assemblies
+    prokGroup: null,
+    prokLeft: null,
+    prokRight: null,
+    prokBridge: null,
+    prokDna1: null,
+    prokDna2: null,
+    prokZRing: null,
+    // Sprites
+    topSprite: null,
+    infoSprite: null,
+    lastSpriteUpdate: 0
+  };
+
+  const MAX_SPINDLE_VERTS = 420;
+
+  function makeChromatidMesh(mainHex, tipHex, length = 0.78) {
+    const grp = new THREE.Group();
+    const matMain = new THREE.MeshStandardMaterial({ color: mainHex, emissive: mainHex, emissiveIntensity: 0.28, roughness: 0.28, metalness: 0.15 });
+    const matTip = new THREE.MeshStandardMaterial({ color: tipHex, emissive: tipHex, emissiveIntensity: 0.32, roughness: 0.28, metalness: 0.15 });
+
+    // Upper arm + Lower arm + Distal tip (allows visible crossing-over swap!)
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, length * 0.36, 8, 16), matMain);
+    upper.position.y = length * 0.24;
+    upper.castShadow = true;
+    grp.add(upper);
+
+    const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, length * 0.24, 8, 16), matMain);
+    lower.position.y = -length * 0.18;
+    lower.castShadow = true;
+    grp.add(lower);
+
+    const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, length * 0.14, 8, 16), matTip);
+    tip.position.y = -length * 0.38;
+    tip.castShadow = true;
+    grp.add(tip);
+
+    // Bright kinetochore / centromere bead at origin
+    const kinet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.068, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.75, roughness: 0.2 })
+    );
+    grp.add(kinet);
+
+    grp.userData.tipMat = matTip;
+    grp.userData.mainMat = matMain;
+    return grp;
+  }
+
+  function init3D() {
+    if (scene3D.initialized || typeof window.THREE === 'undefined') return;
+    const container = document.getElementById('view-3d');
+    scene3D.container = container;
+
+    const w = Math.max(container.clientWidth, 320);
+    const h = Math.max(container.clientHeight, 280);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060911);
+    scene.fog = new THREE.FogExp2(0x060911, 0.016);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.75;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 120);
+    camera.position.set(0.4, 5.2, 7.6);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 24.0;
+    controls.target.set(0, CELL_Y, 0);
+    controls.update();
+
+    // 3-Point Studio Microscopy Lighting
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f1524, 0.62);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.2);
+    keyLight.position.set(7.5, 13.5, 8.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 36;
+    keyLight.shadow.camera.left = -8;
+    keyLight.shadow.camera.right = 8;
+    keyLight.shadow.camera.top = 7;
+    keyLight.shadow.camera.bottom = -6;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
+    rimLight.position.set(-8.5, 7.0, -9.0);
+    scene.add(rimLight);
+
+    // Procedural Textures (Calibrated Micrometer Stage Grid + Glass Slide Scale)
+    const stageTex = makeCanvasTexture(512, 512, (ctx, cw, ch) => {
+      ctx.fillStyle = '#0d121c';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= cw; i += 32) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i <= cw; i += 128) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+    }, 10, 10);
+
+    const rulerTex = makeCanvasTexture(1024, 128, (ctx, cw, ch) => {
+      ctx.fillStyle = '#141a26';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(2, 2, cw - 4, ch - 4);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 22px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      for (let i = 0; i <= 40; i++) {
+        const x = 42 + (i / 40) * (cw - 84);
+        const maj = i % 5 === 0;
+        ctx.strokeStyle = maj ? '#38bdf8' : '#64748b';
+        ctx.lineWidth = maj ? 3 : 1.5;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, maj ? 40 : 18); ctx.stroke();
+        if (maj) ctx.fillText((i - 20) * 2 + ' µm', x, 88);
+      }
+    }, 1, 1);
+
+    // 1. Optical Microscopy Stage at Y = 0 + Borosilicate Slide Cradle
+    const bench = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 46),
+      new THREE.MeshStandardMaterial({ map: stageTex, roughness: 0.72, metalness: 0.18 })
+    );
+    bench.rotation.x = -Math.PI / 2;
+    bench.position.y = 0;
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.42, metalness: 0.78 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a640, roughness: 0.25, metalness: 0.88 });
+    const slideGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe, roughness: 0.06, metalness: 0.0,
+      transmission: 0.86, thickness: 0.25, ior: 1.5, clearcoat: 1.0, transparent: true, opacity: 0.35
+    });
+
+    const slideGroup = new THREE.Group();
+    const baseH = 0.18;
+    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(9.2, baseH, 5.2), darkMat);
+    basePlinth.position.y = baseH / 2;
+    basePlinth.castShadow = true;
+    basePlinth.receiveShadow = true;
+    slideGroup.add(basePlinth);
+
+    const glassSlide = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.12, 4.2), slideGlassMat);
+    glassSlide.position.y = baseH + 0.06;
+    slideGroup.add(glassSlide);
+
+    const rulerPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 0.02, 0.42),
+      new THREE.MeshStandardMaterial({ map: rulerTex, roughness: 0.42, metalness: 0.2 })
+    );
+    rulerPlate.position.set(0, baseH + 0.01, 2.32);
+    slideGroup.add(rulerPlate);
+
+    // Brass microscope slide clips at left and right
+    [-4.1, 4.1].forEach((cx) => {
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.32), brassMat);
+      clip.position.set(cx, baseH + 0.15, 0);
+      clip.castShadow = true;
+      slideGroup.add(clip);
+    });
+    scene.add(slideGroup);
+
+    // 2. EUKARYOTIC CELL GROUP (Mitosis & Meiosis I/II)
+    const eukGroup = new THREE.Group();
+    const cellMemMat = new THREE.MeshPhysicalMaterial({
+      color: 0xbae6fd,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.18,
+      roughness: 0.08,
+      metalness: 0.0,
+      transmission: 0.82,
+      thickness: 0.55,
+      ior: 1.38,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.30,
+      depthWrite: false
+    });
+
+    // Up to 4 daughter cell lobes (1 -> 2 in Mitosis; 1 -> 2 -> 4 in Meiosis)
+    const cellLobes = [];
+    for (let i = 0; i < 4; i++) {
+      const lobe = new THREE.Mesh(new THREE.SphereGeometry(1.0, 44, 32), cellMemMat);
+      lobe.position.set(0, CELL_Y, 0);
+      eukGroup.add(lobe);
+      cellLobes.push(lobe);
+    }
+
+    // Up to 4 Nuclear Envelopes
+    const nucEnvelopes = [];
+    for (let i = 0; i < 4; i++) {
+      const nMat = new THREE.MeshPhysicalMaterial({
+        color: 0xc084fc, emissive: 0x7e22ce, emissiveIntensity: 0.25,
+        roughness: 0.14, metalness: 0.0, transmission: 0.65, transparent: true, opacity: 0.36, depthWrite: false
+      });
+      const nMesh = new THREE.Mesh(new THREE.SphereGeometry(0.95, 32, 24), nMat);
+      nMesh.position.set(0, CELL_Y, 0);
+      eukGroup.add(nMesh);
+      nucEnvelopes.push(nMesh);
+    }
+
+    // Up to 3 Contractile Actomyosin Cleavage Furrow Rings
+    const furrowRings = [];
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.85, roughness: 0.25, metalness: 0.3
+    });
+    for (let i = 0; i < 3; i++) {
+      const fr = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 14, 48), ringMat);
+      fr.visible = false;
+      eukGroup.add(fr);
+      furrowRings.push(fr);
+    }
+
+    // Up to 4 Centrosomes (paired orthogonal centriole barrels)
+    const centrosomes = [];
+    const centrioleMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.65, roughness: 0.25 });
+    for (let i = 0; i < 4; i++) {
+      const cg = new THREE.Group();
+      const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 12), centrioleMat);
+      const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 12), centrioleMat);
+      c2.rotation.z = Math.PI / 2;
+      c2.position.set(0.08, 0, 0.08);
+      cg.add(c1, c2);
+      eukGroup.add(cg);
+      centrosomes.push(cg);
+    }
+
+    // Pre-allocated Spindle Microtubule BufferGeometry
+    const spindlePos = new Float32Array(MAX_SPINDLE_VERTS * 3);
+    const spindleGeo = new THREE.BufferGeometry();
+    spindleGeo.setAttribute('position', new THREE.BufferAttribute(spindlePos, 3));
+    spindleGeo.setDrawRange(0, 0);
+    const spindleLines = new THREE.LineSegments(
+      spindleGeo,
+      new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.58 })
+    );
+    eukGroup.add(spindleLines);
+
+    // 12 individual chromatid objects (supports up to 3 homologous pairs = 6 chromosomes = 12 chromatids!)
+    // Indexing: pairIdx (0..2), homolog (0=Maternal rose, 1=Paternal sky), sister (0=Left, 1=Right)
+    const chromGroups = [];
+    for (let pIdx = 0; pIdx < 3; pIdx++) {
+      const len = 0.86 - pIdx * 0.14;
+      for (let hom = 0; hom < 2; hom++) {
+        const baseHex = hom === 0 ? 0xfb7185 : 0x38bdf8;
+        for (let sis = 0; sis < 2; sis++) {
+          const ch = makeChromatidMesh(baseHex, baseHex, len);
+          ch.userData.pairIdx = pIdx;
+          ch.userData.hom = hom;
+          ch.userData.sis = sis;
+          ch.userData.baseHex = baseHex;
+          ch.userData.oppHex = hom === 0 ? 0x38bdf8 : 0xfb7185;
+          eukGroup.add(ch);
+          chromGroups.push(ch);
+        }
+      }
+    }
+    scene.add(eukGroup);
+
+    // 3. PROKARYOTIC CELL GROUP (Binary Fission)
+    const prokGroup = new THREE.Group();
+    const bactMat = new THREE.MeshPhysicalMaterial({
+      color: 0x6ee7b7, emissive: 0x047857, emissiveIntensity: 0.22,
+      roughness: 0.16, metalness: 0.0, transmission: 0.72, thickness: 0.45, ior: 1.4,
+      transparent: true, opacity: 0.42, depthWrite: false
+    });
+    const prokLeft = new THREE.Mesh(new THREE.CapsuleGeometry(0.95, 1.35, 20, 32), bactMat);
+    prokLeft.rotation.z = Math.PI / 2;
+    prokLeft.position.set(0, CELL_Y, 0);
+    prokGroup.add(prokLeft);
+
+    const prokRight = new THREE.Mesh(new THREE.CapsuleGeometry(0.95, 1.35, 20, 32), bactMat);
+    prokRight.rotation.z = Math.PI / 2;
+    prokRight.position.set(0, CELL_Y, 0);
+    prokGroup.add(prokRight);
+
+    const prokBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 1.0, 32, 1, true), bactMat);
+    prokBridge.rotation.z = Math.PI / 2;
+    prokBridge.position.set(0, CELL_Y, 0);
+    prokGroup.add(prokBridge);
+
+    // Two supercoiled circular bacterial chromosomes (Nucleoid DNA rings)
+    function makeCircularDNA(hex) {
+      const pts = [];
+      const segs = 72;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const r = 0.52 + 0.11 * Math.sin(a * 6);
+        const yOff = 0.14 * Math.cos(a * 4);
+        pts.push(new THREE.Vector3(Math.cos(a) * r, yOff, Math.sin(a) * r));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts, true);
+      const mat = new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.75, roughness: 0.25 });
+      return new THREE.Mesh(new THREE.TubeGeometry(curve, 84, 0.036, 10, true), mat);
+    }
+
+    const prokDna1 = makeCircularDNA(0x34d399);
+    prokDna1.position.set(0, CELL_Y, 0);
+    prokGroup.add(prokDna1);
+
+    const prokDna2 = makeCircularDNA(0x38bdf8);
+    prokDna2.position.set(0, CELL_Y, 0);
+    prokGroup.add(prokDna2);
+
+    const prokZRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.96, 0.055, 14, 48),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.9, roughness: 0.2 })
+    );
+    prokZRing.rotation.y = Math.PI / 2;
+    prokZRing.position.set(0, CELL_Y, 0);
+    prokGroup.add(prokZRing);
+
+    prokGroup.visible = false;
+    scene.add(prokGroup);
+
+    // 4. Floating 3D Phase & Ploidy Sprites
+    const topSprite = makeLabelSprite('Interphase (G₁) · 2n = 4 · 2.0C', { width: 430, height: 62, scaleX: 2.15, accent: '#10b981' });
+    topSprite.position.set(0, CELL_Y + 2.45, 0);
+    scene.add(topSprite);
+
+    const infoSprite = makeLabelSprite('Cyclin B / CDK1: 0.08', { width: 340, height: 58, scaleX: 1.6, accent: '#38bdf8' });
+    infoSprite.position.set(0, CELL_Y - 2.05, 1.3);
+    scene.add(infoSprite);
+
+    scene3D.renderer = renderer;
+    scene3D.scene = scene;
+    scene3D.camera = camera;
+    scene3D.controls = controls;
+    scene3D.eukGroup = eukGroup;
+    scene3D.cellLobes = cellLobes;
+    scene3D.nucEnvelopes = nucEnvelopes;
+    scene3D.furrowRings = furrowRings;
+    scene3D.centrosomes = centrosomes;
+    scene3D.spindleLines = spindleLines;
+    scene3D.spindlePos = spindlePos;
+    scene3D.chromGroups = chromGroups;
+    scene3D.prokGroup = prokGroup;
+    scene3D.prokLeft = prokLeft;
+    scene3D.prokRight = prokRight;
+    scene3D.prokBridge = prokBridge;
+    scene3D.prokDna1 = prokDna1;
+    scene3D.prokDna2 = prokDna2;
+    scene3D.prokZRing = prokZRing;
+    scene3D.topSprite = topSprite;
+    scene3D.infoSprite = infoSprite;
+    scene3D.initialized = true;
+  }
+
+  // Unified geometric pose evaluator shared between 3D and 2D renderers so they match 100%!
+  function computeCellLayout(drv, p) {
+    const u = drv.u;
+    const type = drv.type;
+    const nPairs = drv.nPairs;
+    const layout = {
+      cells: [],        // { x, y, rx, ry }
+      nuclei: [],       // { x, y, r, alpha }
+      furrows: [],      // { x, y, radius, axis ('x'|'y') }
+      poles: [],        // { x, y }
+      chromatids: [],   // { pairIdx, hom, sis, x, y, z, rotZ, crossed, visible, poleIdx }
+      prok: null
+    };
+
+    if (type === 'binary_fission') {
+      const elong = smoothstep(0.05, 0.72, u) * 1.65;
+      const pinch = smoothstep(0.66, 0.87, u);
+      const sep = smoothstep(0.84, 1.0, u) * 0.45;
+      const dnaSep = smoothstep(0.32, 0.72, u) * (1.2 + sep * 0.6);
+      const dna2Scale = smoothstep(0.06, 0.36, u);
+      layout.prok = {
+        xL: -(0.35 + elong * 0.75 + sep),
+        xR: (0.35 + elong * 0.75 + sep),
+        pinch,
+        dnaSep,
+        dna2Scale,
+        ringVisible: u >= 0.56 && u <= 0.90,
+        ringRadius: Math.max(0.08, 0.96 * (1.0 - pinch))
+      };
+      return layout;
+    }
+
+    if (type === 'mitosis') {
+      const split1 = smoothstep(0.68, 0.90, u);
+      const xOff = split1 * 1.72;
+      const rad = lerp(1.75, 1.38, split1);
+      const stretchX = 1.0 + 0.25 * Math.sin(smoothstep(0.54, 0.86, u) * Math.PI);
+
+      if (split1 < 0.02) {
+        layout.cells.push({ x: 0, y: 0, rx: rad * stretchX, ry: rad });
+      } else {
+        layout.cells.push({ x: -xOff, y: 0, rx: rad, ry: rad });
+        layout.cells.push({ x: xOff, y: 0, rx: rad, ry: rad });
+      }
+
+      if (drv.envAlpha > 0.02 && p.showNuclearEnv) {
+        if (u < 0.5) layout.nuclei.push({ x: 0, y: 0, r: 0.98, alpha: drv.envAlpha });
+        else {
+          layout.nuclei.push({ x: -xOff, y: 0, r: 0.76, alpha: drv.envAlpha });
+          layout.nuclei.push({ x: xOff, y: 0, r: 0.76, alpha: drv.envAlpha });
+        }
+      }
+
+      if (u >= 0.66 && u <= 0.91) {
+        const fRad = Math.max(0.08, 1.55 * (1.0 - smoothstep(0.68, 0.89, u)));
+        layout.furrows.push({ x: 0, y: 0, radius: fRad, axis: 'x' });
+      }
+
+      // Spindle poles move from top-center to left/right
+      const poleAng = lerp(Math.PI * 0.45, 0.0, smoothstep(0.18, 0.42, u));
+      const poleDist = lerp(1.15, 1.55, smoothstep(0.25, 0.74, u)) + split1 * 0.85;
+      const p1 = { x: -Math.cos(poleAng) * poleDist, y: Math.sin(poleAng) * poleDist * 0.6 };
+      const p2 = { x: Math.cos(poleAng) * poleDist, y: Math.sin(poleAng) * poleDist * 0.6 };
+      if (u >= 0.16 && u <= 0.88) layout.poles.push(p1, p2);
+
+      // Position 2 * nPairs chromosomes (each has 2 sister chromatids)
+      const totalChroms = 2 * nPairs;
+      const align = smoothstep(0.32, 0.48, u);
+      const anaProg = smoothstep(0.56, 0.75, u);
+      const replicated = u >= 0.12;
+
+      for (let pIdx = 0; pIdx < nPairs; pIdx++) {
+        for (let hom = 0; hom < 2; hom++) {
+          const slot = pIdx * 2 + hom;
+          const yPlate = ((slot - (totalChroms - 1) * 0.5) / Math.max(1, totalChroms - 1)) * 1.35;
+          const zPlate = (slot % 2 === 0 ? 0.22 : -0.22);
+          // Random-ish deterministic interphase offset
+          const xInit = Math.sin(slot * 2.1 + 0.5) * 0.42;
+          const yInit = Math.cos(slot * 1.7 + 0.3) * 0.48;
+
+          for (let sis = 0; sis < 2; sis++) {
+            const visible = sis === 0 || replicated;
+            const sisSign = sis === 0 ? -1 : 1;
+            // Nondisjunction in mitosis: chromosome 0 fails to split sisters (both go right!)
+            const ndj = p.enableNondisjunction && pIdx === 0 && hom === 0;
+            const targetSign = ndj ? 1 : sisSign;
+            const poleIdx = targetSign < 0 ? 0 : 1;
+
+            let cx, cy, cz, rotZ;
+            if (u < 0.56) {
+              // Interphase -> Prophase -> Metaphase plate
+              const sx = (p.inhibitSpindle && u >= 0.42) ? (xInit * 0.85) : lerp(xInit, 0.0, align);
+              const sy = (p.inhibitSpindle && u >= 0.42) ? (yInit * 0.9) : lerp(yInit, yPlate, align);
+              cx = sx + sisSign * 0.055 * (replicated ? 1 : 0);
+              cy = sy;
+              cz = zPlate * align;
+              rotZ = sisSign * 0.22 * align + (1 - align) * (slot * 0.7);
+            } else {
+              // Anaphase -> Telophase -> Daughter nuclei
+              const poleX = targetSign * (1.28 + split1 * 0.44);
+              const settle = smoothstep(0.75, 0.92, u);
+              cx = lerp(sisSign * 0.055, poleX, anaProg) + targetSign * (ndj && sis === 0 ? -0.1 : 0);
+              cy = lerp(yPlate, yPlate * 0.55, settle);
+              cz = zPlate * (1 - 0.3 * settle);
+              rotZ = targetSign * (Math.PI * 0.5 - 0.25) * (1 - settle * 0.6);
+            }
+            layout.chromatids.push({ pairIdx: pIdx, hom, sis, x: cx, y: cy, z: cz, rotZ, crossed: false, visible, poleIdx });
+          }
+        }
+      }
+      return layout;
+    }
+
+    // MEIOSIS I & II (1 -> 2 -> 4 Haploid Cells)
+    const split1 = smoothstep(0.48, 0.60, u);
+    const split2 = smoothstep(0.81, 0.93, u);
+    const xCell1 = split1 * 1.75;
+    const yCell2 = split2 * 1.18;
+    const rad1 = lerp(1.78, 1.32, split1);
+    const rad2 = lerp(1.32, 0.98, split2);
+
+    if (split1 < 0.02) {
+      layout.cells.push({ x: 0, y: 0, rx: rad1, ry: rad1 });
+    } else if (split2 < 0.02) {
+      layout.cells.push({ x: -xCell1, y: 0, rx: rad1, ry: rad1 });
+      layout.cells.push({ x: xCell1, y: 0, rx: rad1, ry: rad1 });
+    } else {
+      layout.cells.push({ x: -xCell1, y: yCell2, rx: rad2, ry: rad2 });
+      layout.cells.push({ x: -xCell1, y: -yCell2, rx: rad2, ry: rad2 });
+      layout.cells.push({ x: xCell1, y: yCell2, rx: rad2, ry: rad2 });
+      layout.cells.push({ x: xCell1, y: -yCell2, rx: rad2, ry: rad2 });
+    }
+
+    if (drv.envAlpha > 0.02 && p.showNuclearEnv) {
+      if (u < 0.35) layout.nuclei.push({ x: 0, y: 0, r: 0.98, alpha: drv.envAlpha });
+      else if (u < 0.70) {
+        layout.nuclei.push({ x: -xCell1, y: 0, r: 0.72, alpha: drv.envAlpha });
+        layout.nuclei.push({ x: xCell1, y: 0, r: 0.72, alpha: drv.envAlpha });
+      } else {
+        [-xCell1, xCell1].forEach((nx) => {
+          [yCell2, -yCell2].forEach((ny) => layout.nuclei.push({ x: nx, y: ny, r: 0.56, alpha: drv.envAlpha }));
+        });
+      }
+    }
+
+    if (u >= 0.46 && u <= 0.61) {
+      layout.furrows.push({ x: 0, y: 0, radius: Math.max(0.08, 1.55 * (1 - split1)), axis: 'x' });
+    }
+    if (u >= 0.79 && u <= 0.94) {
+      const f2 = Math.max(0.06, 1.15 * (1 - split2));
+      layout.furrows.push({ x: -xCell1, y: 0, radius: f2, axis: 'y' });
+      layout.furrows.push({ x: xCell1, y: 0, radius: f2, axis: 'y' });
+    }
+
+    // Meiosis I horizontal poles vs Meiosis II vertical poles inside each secondary cell
+    if (u >= 0.14 && u <= 0.56) {
+      const pX = lerp(1.1, 1.9, smoothstep(0.16, 0.52, u));
+      layout.poles.push({ x: -pX, y: 0 }, { x: pX, y: 0 });
+    } else if (u >= 0.60 && u <= 0.90) {
+      const pY = lerp(0.85, 1.35, smoothstep(0.62, 0.88, u));
+      layout.poles.push({ x: -xCell1, y: pY }, { x: -xCell1, y: -pY }, { x: xCell1, y: pY }, { x: xCell1, y: -pY });
+    }
+
+    const align1 = smoothstep(0.24, 0.36, u);
+    const ana1 = smoothstep(0.40, 0.52, u);
+    const align2 = smoothstep(0.60, 0.70, u);
+    const ana2 = smoothstep(0.72, 0.85, u);
+    const replicated = u >= 0.06;
+
+    for (let pIdx = 0; pIdx < nPairs; pIdx++) {
+      const yPair = ((pIdx - (nPairs - 1) * 0.5) / Math.max(1, nPairs - 1)) * 1.05;
+      // Independent assortment orientation alternates maternal/paternal side per pair
+      const sideFlip = (pIdx % 2 === 0) ? 1 : -1;
+      const doCross = p.enableCrossover && ((pIdx + 1) / nPairs) * 100 <= p.crossoverPct + 1;
+
+      for (let hom = 0; hom < 2; hom++) {
+        // Homolog destination in Meiosis I: -1 (left) or +1 (right)
+        let m1Side = (hom === 0 ? -1 : 1) * sideFlip;
+        // Nondisjunction in Meiosis I: pair 0 both homologs migrate to right (+1)!
+        if (p.enableNondisjunction && pIdx === 0) m1Side = 1;
+
+        for (let sis = 0; sis < 2; sis++) {
+          const visible = sis === 0 || replicated;
+          const sisSign = sis === 0 ? -1 : 1;
+          // Inner chromatids (closest to partner) swap tips during Prophase I crossing-over!
+          const isInnerChromatid = (hom === 0 && sis === 1) || (hom === 1 && sis === 0);
+          const crossed = doCross && isInnerChromatid && drv.crossoverDone;
+
+          let cx, cy, cz, rotZ, poleIdx;
+          if (u < 0.40) {
+            // Synapsis & Metaphase I tetrad pairing
+            const xTet = m1Side * 0.16;
+            const yTet = yPair;
+            const xInit = Math.sin((pIdx * 2 + hom) * 2.3) * 0.45;
+            const yInit = Math.cos((pIdx * 2 + hom) * 1.9) * 0.45;
+            cx = lerp(xInit, xTet, align1) + sisSign * 0.045;
+            cy = lerp(yInit, yTet, align1);
+            cz = (pIdx - (nPairs - 1) * 0.5) * 0.2;
+            rotZ = sisSign * 0.18 * align1;
+            poleIdx = m1Side < 0 ? 0 : 1;
+          } else if (u < 0.60) {
+            // Anaphase I & Cytokinesis I: Homologs separate (sisters stay joined!)
+            const xTarget = m1Side * (1.2 + split1 * 0.55) + (p.enableNondisjunction && pIdx === 0 ? (hom === 0 ? -0.15 : 0.15) : 0);
+            cx = lerp(m1Side * 0.16, xTarget, ana1) + sisSign * 0.045;
+            cy = yPair * 0.72;
+            cz = (pIdx - (nPairs - 1) * 0.5) * 0.18;
+            rotZ = sisSign * 0.2;
+            poleIdx = m1Side < 0 ? 0 : 1;
+          } else {
+            // Meiosis II: Align horizontally inside secondary cells, then pull sisters UP/DOWN!
+            const cellX = m1Side * xCell1;
+            const xSlot = ((pIdx - (nPairs - 1) * 0.5) / Math.max(1, nPairs - 1)) * 0.52 + (p.enableNondisjunction && pIdx === 0 ? (hom === 0 ? -0.18 : 0.18) : 0);
+            const yTarget = sisSign * (0.95 + split2 * 0.23);
+            cx = lerp(cellX + xSlot * 0.4, cellX + xSlot, align2);
+            cy = lerp(yPair * 0.5, 0.0, align2);
+            if (u >= 0.72) {
+              cy = lerp(sisSign * 0.05, yTarget, ana2);
+            } else {
+              cy += sisSign * 0.045;
+            }
+            cz = (hom === 0 ? 0.12 : -0.12);
+            rotZ = Math.PI * 0.5 + sisSign * 0.16 * (1 - ana2 * 0.5);
+            poleIdx = (m1Side < 0 ? 0 : 2) + (sisSign > 0 ? 0 : 1);
+          }
+
+          layout.chromatids.push({ pairIdx: pIdx, hom, sis, x: cx, y: cy, z: cz, rotZ, crossed, visible, poleIdx });
+        }
+      }
+    }
+    return layout;
+  }
+
+  function sync3D(state, drv, p) {
+    if (!scene3D.initialized) return;
+    const layout = computeCellLayout(drv, p);
+    const isProk = drv.type === 'binary_fission';
+
+    scene3D.eukGroup.visible = !isProk;
+    scene3D.prokGroup.visible = isProk;
+
+    if (isProk && layout.prok) {
+      const pk = layout.prok;
+      scene3D.prokLeft.position.set(pk.xL, CELL_Y, 0);
+      scene3D.prokRight.position.set(pk.xR, CELL_Y, 0);
+
+      const bridgeLen = Math.max(0.05, pk.xR - pk.xL - 0.6);
+      const bridgeR = Math.max(0.06, 1.0 - pk.pinch);
+      scene3D.prokBridge.visible = pk.pinch < 0.92;
+      scene3D.prokBridge.scale.set(bridgeR, bridgeLen, bridgeR);
+      scene3D.prokBridge.position.set(0, CELL_Y, 0);
+
+      scene3D.prokDna1.position.set(-pk.dnaSep, CELL_Y, 0);
+      scene3D.prokDna1.rotation.x = state.simSec * 0.5;
+      scene3D.prokDna1.rotation.y = state.simSec * 0.7;
+
+      scene3D.prokDna2.visible = pk.dna2Scale > 0.05;
+      scene3D.prokDna2.scale.setScalar(Math.max(0.05, pk.dna2Scale));
+      scene3D.prokDna2.position.set(pk.dnaSep, CELL_Y, 0);
+      scene3D.prokDna2.rotation.x = -state.simSec * 0.5;
+      scene3D.prokDna2.rotation.y = -state.simSec * 0.7;
+
+      scene3D.prokZRing.visible = pk.ringVisible && p.showSpindle;
+      scene3D.prokZRing.scale.setScalar(pk.ringRadius);
+    } else {
+      // Eukaryotic Cell Lobes
+      for (let i = 0; i < scene3D.cellLobes.length; i++) {
+        const mesh = scene3D.cellLobes[i];
+        if (i < layout.cells.length) {
+          const c = layout.cells[i];
+          mesh.visible = true;
+          mesh.position.set(c.x, CELL_Y + c.y, 0);
+          mesh.scale.set(c.rx, c.ry, Math.min(c.rx, c.ry) * 0.85);
+        } else {
+          mesh.visible = false;
+        }
+      }
+
+      // Nuclear Envelopes
+      for (let i = 0; i < scene3D.nucEnvelopes.length; i++) {
+        const mesh = scene3D.nucEnvelopes[i];
+        if (i < layout.nuclei.length) {
+          const n = layout.nuclei[i];
+          mesh.visible = true;
+          mesh.position.set(n.x, CELL_Y + n.y, 0);
+          mesh.scale.setScalar(n.r);
+          mesh.material.opacity = 0.36 * n.alpha;
+        } else {
+          mesh.visible = false;
+        }
+      }
+
+      // Cleavage Furrow Rings
+      for (let i = 0; i < scene3D.furrowRings.length; i++) {
+        const fr = scene3D.furrowRings[i];
+        if (i < layout.furrows.length) {
+          const f = layout.furrows[i];
+          fr.visible = true;
+          fr.position.set(f.x, CELL_Y + f.y, 0);
+          fr.rotation.set(f.axis === 'y' ? Math.PI / 2 : 0, f.axis === 'x' ? Math.PI / 2 : 0, 0);
+          fr.scale.setScalar(f.radius);
+        } else {
+          fr.visible = false;
+        }
+      }
+
+      // Centrosomes
+      for (let i = 0; i < scene3D.centrosomes.length; i++) {
+        const cg = scene3D.centrosomes[i];
+        if (i < layout.poles.length && p.showSpindle && !p.inhibitSpindle) {
+          cg.visible = true;
+          cg.position.set(layout.poles[i].x, CELL_Y + layout.poles[i].y, 0);
+        } else {
+          cg.visible = false;
+        }
+      }
+
+      // Chromosomes / Chromatids + Crossover Tip Coloring
+      scene3D.chromGroups.forEach((g) => { g.visible = false; });
+      const spArr = scene3D.spindlePos;
+      let spVerts = 0;
+
+      layout.chromatids.forEach((cd) => {
+        const idx = cd.pairIdx * 4 + cd.hom * 2 + cd.sis;
+        const mesh = scene3D.chromGroups[idx];
+        if (!mesh) return;
+        mesh.visible = cd.visible;
+        if (!cd.visible) return;
+
+        mesh.position.set(cd.x, CELL_Y + cd.y, cd.z);
+        mesh.rotation.set(0, 0, cd.rotZ);
+        const cScale = 0.55 + 0.45 * drv.condense;
+        mesh.scale.set(cScale, 0.72 + 0.28 * drv.condense, cScale);
+
+        const tipHex = cd.crossed ? mesh.userData.oppHex : mesh.userData.baseHex;
+        mesh.userData.tipMat.color.setHex(tipHex);
+        mesh.userData.tipMat.emissive.setHex(tipHex);
+
+        // Draw kinetochore spindle microtubules from assigned pole to kinetochore
+        if (p.showSpindle && !p.inhibitSpindle && layout.poles.length > 0 && cd.poleIdx < layout.poles.length && spVerts + 2 <= MAX_SPINDLE_VERTS) {
+          const pole = layout.poles[cd.poleIdx];
+          const b = spVerts * 3;
+          spArr[b] = pole.x; spArr[b + 1] = CELL_Y + pole.y; spArr[b + 2] = 0;
+          spArr[b + 3] = cd.x; spArr[b + 4] = CELL_Y + cd.y; spArr[b + 5] = cd.z;
+          spVerts += 2;
+        }
+      });
+
+      // Interpolar overlap fibers between pole pairs
+      if (p.showSpindle && !p.inhibitSpindle && layout.poles.length >= 2) {
+        const nPairPoles = Math.floor(layout.poles.length / 2);
+        for (let k = 0; k < nPairPoles; k++) {
+          const a = layout.poles[k * 2];
+          const b = layout.poles[k * 2 + 1];
+          for (let j = -1; j <= 1; j++) {
+            if (spVerts + 2 <= MAX_SPINDLE_VERTS) {
+              const idx = spVerts * 3;
+              spArr[idx] = a.x; spArr[idx + 1] = CELL_Y + a.y; spArr[idx + 2] = j * 0.25;
+              spArr[idx + 3] = b.x; spArr[idx + 4] = CELL_Y + b.y; spArr[idx + 5] = j * 0.25;
+              spVerts += 2;
+            }
+          }
+        }
+      }
+
+      scene3D.spindleLines.visible = spVerts > 0;
+      scene3D.spindleLines.geometry.setDrawRange(0, spVerts);
+      scene3D.spindleLines.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Floating Sprite Labels
+    const now = performance.now();
+    if (now - scene3D.lastSpriteUpdate > 70) {
+      scene3D.lastSpriteUpdate = now;
+      const accent = state.arrested ? '#f43f5e' : (drv.type === 'meiosis' ? '#a855f7' : '#10b981');
+      scene3D.topSprite.userData.redraw(drv.phaseShort + ' · ' + drv.ploidyStr + ' · ' + fmt(drv.dnaC, 1) + 'C', accent);
+      const regLabel = isProk ? ('FtsZ Ring: ' + fmt(drv.ringActivity * 100, 0) + '%') : ('MPF (CDK1): ' + fmt(drv.mpf, 2));
+      scene3D.infoSprite.userData.redraw(regLabel + ' · ' + drv.cellCount + (drv.cellCount === 1 ? ' cell' : ' cells'), '#38bdf8');
+    }
+
+    if (autoFollow || currentCamPreset === 'follow') {
+      const ang = state.simSec * 0.35;
+      const rad = currentCamPreset === 'follow' ? 6.2 : 7.8;
+      scene3D.camera.position.lerp(new THREE.Vector3(Math.cos(ang) * rad, CELL_Y + 1.8, Math.sin(ang) * rad), 0.04);
+      scene3D.controls.target.lerp(new THREE.Vector3(0, CELL_Y, 0), 0.06);
+    }
+
+    scene3D.controls.update();
+    scene3D.renderer.render(scene3D.scene, scene3D.camera);
+  }
+
+  function setCameraPreset(preset) {
+    currentCamPreset = preset;
+    if (!scene3D.initialized) return;
+    const tgt = new THREE.Vector3(0, CELL_Y, 0);
+    if (preset === 'default') {
+      scene3D.camera.position.set(0.4, 5.2, 7.6);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'side') {
+      scene3D.camera.position.set(8.2, CELL_Y + 0.4, 0.2);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'front') {
+      scene3D.camera.position.set(0.02, CELL_Y + 0.1, 8.2);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'top') {
+      scene3D.camera.position.set(0.02, 10.6, 0.4);
+      scene3D.controls.target.copy(tgt);
+    } else if (preset === 'follow') {
+      scene3D.camera.position.set(4.4, CELL_Y + 1.8, 4.4);
+      scene3D.controls.target.copy(tgt);
+    }
+    scene3D.controls.update();
+    updateCamPillUI();
+  }
+
+  function resize3D() {
+    if (!scene3D.initialized || !scene3D.container) return;
+    const w = scene3D.container.clientWidth;
+    const h = scene3D.container.clientHeight;
+    if (w < 10 || h < 10) return;
+    scene3D.camera.aspect = w / h;
+    scene3D.camera.updateProjectionMatrix();
+    scene3D.renderer.setSize(w, h);
+  }
+
+  // =========================================================================
+  // 5. SYNCED HIGH-DPI 2D SCIENTIFIC SCHEMATIC CANVAS
+  // =========================================================================
+  const canvas2D = {
+    el: null,
+    ctx: null,
+    cssW: 800,
+    cssH: 460,
+    dpr: 1
+  };
+
+  function init2D() {
+    canvas2D.el = document.getElementById('view-2d');
+    canvas2D.ctx = canvas2D.el.getContext('2d');
+    resize2D();
+  }
+
+  function resize2D() {
+    if (!canvas2D.el) return;
+    const stage = canvas2D.el.parentElement;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w < 10 || h < 10) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas2D.cssW = w;
+    canvas2D.cssH = h;
+    canvas2D.dpr = dpr;
+    canvas2D.el.width = Math.round(w * dpr);
+    canvas2D.el.height = Math.round(h * dpr);
+  }
+
+  function draw2DPillLabel(ctx, text, x, y, borderCol, textCol = '#f4f4f5') {
+    ctx.save();
+    ctx.font = '600 10.5px JetBrains Mono, monospace';
+    const padX = 7;
+    const tw = ctx.measureText(text).width;
+    const bw = tw + padX * 2;
+    const bh = 20;
+    const rx = x - bw / 2;
+    const ry = y - bh / 2;
+    ctx.fillStyle = 'rgba(8, 11, 18, 0.9)';
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, bw, bh, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textCol;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  function draw2DArrow(ctx, x1, y1, x2, y2, color, lineWidth = 2.0) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 6) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(9, len * 0.4);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.7, y2 - Math.sin(ang) * hl * 0.7);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.45), y2 - hl * Math.sin(ang - 0.45));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.45), y2 - hl * Math.sin(ang + 0.45));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function render2D(state, drv, p) {
+    if (!canvas2D.ctx) return;
+    const ctx = canvas2D.ctx;
+    const w = canvas2D.cssW;
+    const h = canvas2D.cssH;
+    const dpr = canvas2D.dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#080a0f';
+    ctx.fillRect(0, 0, w, h);
+
+    const padL = 44, padR = 32, padT = 44, padB = 46;
+    const plotW = Math.max(100, w - padL - padR);
+    const plotH = Math.max(100, h - padT - padB);
+
+    // Aspect-preserving world mapping covering x in [-4.0, +4.0], y in [-2.6, +2.6]
+    const scale = Math.min(plotW / 8.0, plotH / 5.2);
+    const cx = padL + plotW * 0.5;
+    const cy = padT + plotH * 0.5;
+    const w2s = (wx, wy) => ({ sx: cx + wx * scale, sy: cy - wy * scale });
+
+    // LAYER 1: Subtle Micrometer Grid & Scale Bar
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.055)';
+    ctx.lineWidth = 1;
+    const step = 0.5;
+    for (let x = -4; x <= 4; x += step) {
+      const pt = w2s(x, 0);
+      if (pt.sx >= padL && pt.sx <= w - padR) {
+        ctx.beginPath(); ctx.moveTo(pt.sx, padT); ctx.lineTo(pt.sx, h - padB); ctx.stroke();
+      }
+    }
+    for (let y = -3; y <= 3; y += step) {
+      const pt = w2s(0, y);
+      if (pt.sy >= padT && pt.sy <= h - padB) {
+        ctx.beginPath(); ctx.moveTo(padL, pt.sy); ctx.lineTo(w - padR, pt.sy); ctx.stroke();
+      }
+    }
+
+    const modeTitle = drv.type === 'mitosis' ? 'Mitosis (Somatic Diploid)' : (drv.type === 'meiosis' ? 'Meiosis I & II (Haploid Gametes)' : 'Prokaryotic Binary Fission');
+    ctx.fillStyle = '#f4f4f5';
+    ctx.font = '600 12px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('2D Cellular Schematic — ' + modeTitle + ' · ' + drv.phaseName, 20, 24);
+
+    // Scale bar representing 10 um (or 2 um for bacteria)
+    const barPx = 1.0 * scale;
+    const barX = w - padR - barPx - 6;
+    const barY = padT + 14;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(barX, barY); ctx.lineTo(barX + barPx, barY);
+    ctx.moveTo(barX, barY - 4); ctx.lineTo(barX, barY + 4);
+    ctx.moveTo(barX + barPx, barY - 4); ctx.lineTo(barX + barPx, barY + 4);
+    ctx.stroke();
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '500 10px JetBrains Mono, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(drv.type === 'binary_fission' ? '2 µm' : '10 µm', barX + barPx / 2, barY + 14);
+
+    const layout = computeCellLayout(drv, p);
+
+    if (drv.type === 'binary_fission' && layout.prok) {
+      const pk = layout.prok;
+      const pL = w2s(pk.xL, 0);
+      const pR = w2s(pk.xR, 0);
+      const capR = 0.92 * scale;
+
+      // Translucent Bacterial Capsule Cell(s)
+      const drawBactCell = (xCenter, halfLen) => {
+        const grad = ctx.createRadialGradient(xCenter, cy - capR * 0.25, 6, xCenter, cy, halfLen + capR);
+        grad.addColorStop(0, 'rgba(110, 231, 183, 0.26)');
+        grad.addColorStop(1, 'rgba(6, 95, 70, 0.42)');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.roundRect(xCenter - halfLen - capR, cy - capR, (halfLen + capR) * 2, capR * 2, capR);
+        ctx.fill();
+        ctx.stroke();
+      };
+
+      if (pk.pinch < 0.85) {
+        // Single elongating & constricting rod cell
+        const leftEnd = pL.sx - capR * 1.1;
+        const rightEnd = pR.sx + capR * 1.1;
+        const midR = capR * Math.max(0.12, 1.0 - pk.pinch);
+        ctx.save();
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(leftEnd + capR, cy - capR);
+        ctx.quadraticCurveTo(cx, cy - midR, rightEnd - capR, cy - capR);
+        ctx.arc(rightEnd - capR, cy, capR, -Math.PI / 2, Math.PI / 2);
+        ctx.quadraticCurveTo(cx, cy + midR, leftEnd + capR, cy + capR);
+        ctx.arc(leftEnd + capR, cy, capR, Math.PI / 2, -Math.PI / 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        drawBactCell(pL.sx, capR * 0.25);
+        drawBactCell(pR.sx, capR * 0.25);
+      }
+
+      // Circular Supercoiled DNA Rings
+      const drawDNARing = (wx, sc, col) => {
+        if (sc < 0.05) return;
+        const pt = w2s(wx, 0);
+        const rr = 0.46 * scale * sc;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let i = 0; i <= 48; i++) {
+          const a = (i / 48) * Math.PI * 2 + state.simSec * 0.6;
+          const r = rr * (1.0 + 0.16 * Math.sin(a * 6));
+          const px = pt.sx + Math.cos(a) * r;
+          const py = pt.sy + Math.sin(a) * r * 0.72;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawDNARing(-pk.dnaSep, 1.0, '#34d399');
+      drawDNARing(pk.dnaSep, pk.dna2Scale, '#38bdf8');
+
+      // FtsZ Contractile Ring
+      if (pk.ringVisible && p.showSpindle) {
+        const zH = pk.ringRadius * scale;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(cx, cy - zH); ctx.lineTo(cx, cy + zH); ctx.stroke();
+        draw2DPillLabel(ctx, 'FtsZ Z-Ring', cx, cy - zH - 14, '#f59e0b', '#fde68a');
+      }
+    } else {
+      // EUKARYOTIC 2D SCHEMATIC
+      // Cell Membrane Lobes
+      layout.cells.forEach((c) => {
+        const pt = w2s(c.x, c.y);
+        const rx = c.rx * scale;
+        const ry = c.ry * scale;
+        const grad = ctx.createRadialGradient(pt.sx - rx * 0.2, pt.sy - ry * 0.2, 6, pt.sx, pt.sy, Math.max(rx, ry));
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.18)');
+        grad.addColorStop(1, 'rgba(14, 116, 144, 0.26)');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(pt.sx, pt.sy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Nuclear Envelopes (dashed when disassembling/reforming)
+      layout.nuclei.forEach((n) => {
+        const pt = w2s(n.x, n.y);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(192, 132, 252, ' + fmt(n.alpha * 0.85, 2) + ')';
+        ctx.fillStyle = 'rgba(126, 34, 206, ' + fmt(n.alpha * 0.14, 2) + ')';
+        ctx.lineWidth = 1.8;
+        if (n.alpha < 0.85) ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(pt.sx, pt.sy, n.r * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Spindle Fibers & Centrosomes
+      if (p.showSpindle && !p.inhibitSpindle && layout.poles.length > 0) {
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.36)';
+        ctx.lineWidth = 1.25;
+        layout.chromatids.forEach((cd) => {
+          if (!cd.visible || cd.poleIdx >= layout.poles.length) return;
+          const pS = w2s(layout.poles[cd.poleIdx].x, layout.poles[cd.poleIdx].y);
+          const cS = w2s(cd.x, cd.y);
+          ctx.beginPath(); ctx.moveTo(pS.sx, pS.sy); ctx.lineTo(cS.sx, cS.sy); ctx.stroke();
+        });
+
+        layout.poles.forEach((pl) => {
+          const pt = w2s(pl.x, pl.y);
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, 5, 0, Math.PI * 2); ctx.fill();
+          // Subtle aster spokes
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+          ctx.lineWidth = 1.1;
+          for (let a = 0; a < 8; a++) {
+            const ang = (a / 8) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(pt.sx + Math.cos(ang) * 6, pt.sy + Math.sin(ang) * 6);
+            ctx.lineTo(pt.sx + Math.cos(ang) * 14, pt.sy + Math.sin(ang) * 14);
+            ctx.stroke();
+          }
+        });
+      }
+
+      // Chromosomes / Chromatids + Traction Force Vectors in Anaphase
+      const isAnaphase = drv.stageCode === 'anaphase' || drv.stageCode === 'anaphase1' || drv.stageCode === 'anaphase2';
+      layout.chromatids.forEach((cd) => {
+        if (!cd.visible) return;
+        const pt = w2s(cd.x, cd.y);
+        const mainCol = cd.hom === 0 ? '#fb7185' : '#38bdf8';
+        const tipCol = cd.crossed ? (cd.hom === 0 ? '#38bdf8' : '#fb7185') : mainCol;
+        const armL = (0.36 - cd.pairIdx * 0.05) * scale * (0.65 + 0.35 * drv.condense);
+
+        ctx.save();
+        ctx.translate(pt.sx, pt.sy);
+        ctx.rotate(-cd.rotZ);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 5.2;
+        // Upper + lower main arm
+        ctx.strokeStyle = mainCol;
+        ctx.beginPath(); ctx.moveTo(0, -armL); ctx.lineTo(0, armL * 0.45); ctx.stroke();
+        // Distal tip (crossover swapped if recombinant!)
+        ctx.strokeStyle = tipCol;
+        ctx.beginPath(); ctx.moveTo(0, armL * 0.45); ctx.lineTo(0, armL); ctx.stroke();
+        // Centromere / Kinetochore bead
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        if (p.showVectors && isAnaphase && !p.inhibitSpindle && cd.poleIdx < layout.poles.length) {
+          const pS = w2s(layout.poles[cd.poleIdx].x, layout.poles[cd.poleIdx].y);
+          const dx = pS.sx - pt.sx, dy = pS.sy - pt.sy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 14) {
+            draw2DArrow(ctx, pt.sx, pt.sy, pt.sx + (dx / dist) * 22, pt.sy + (dy / dist) * 22, '#34d399', 1.8);
+          }
+        }
+      });
+
+      // Cleavage Furrow Pinch Indicators
+      layout.furrows.forEach((f) => {
+        const pt = w2s(f.x, f.y);
+        const radPx = f.radius * scale;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        if (f.axis === 'x') {
+          ctx.moveTo(pt.sx, pt.sy - radPx); ctx.lineTo(pt.sx, pt.sy + radPx);
+        } else {
+          ctx.moveTo(pt.sx - radPx, pt.sy); ctx.lineTo(pt.sx + radPx, pt.sy);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+    }
+
+    // Bottom Progress Timeline & Ploidy Callout
+    const barW = Math.min(440, plotW * 0.62);
+    const barLeft = cx - barW * 0.5;
+    const barTop = h - 24;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.beginPath(); ctx.roundRect(barLeft, barTop, barW, 6, 3); ctx.fill();
+    ctx.fillStyle = state.arrested ? '#f43f5e' : '#38bdf8';
+    ctx.beginPath(); ctx.roundRect(barLeft, barTop, barW * drv.u, 6, 3); ctx.fill();
+
+    draw2DPillLabel(ctx, drv.ploidyStr + '  |  DNA ' + fmt(drv.dnaC, 1) + 'C  |  ' + fmt(drv.u * 100, 0) + '%', cx, barTop - 14, '#38bdf8');
+  }
+
+  // =========================================================================
+  // 6. CHART.JS 4.6.3 4-GRAPH LINEAR-AXIS MODULE
+  // =========================================================================
+  const charts = { dna: null, regulators: null, morph: null, sav: null };
+
+  function makeChartOptions(xLabel, yLabel) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      parsing: false,
+      plugins: {
+        legend: {
+          display: true,
+          labels: {
+            color: '#a1a1aa',
+            boxWidth: 9,
+            boxHeight: 9,
+            padding: 14,
+            usePointStyle: true,
+            font: { family: 'Inter, sans-serif', size: 11 }
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(9, 11, 17, 0.94)',
+          borderColor: 'rgba(255, 255, 255, 0.12)',
+          borderWidth: 1,
+          padding: 10,
+          titleColor: '#f4f4f5',
+          bodyColor: '#cbd5e1',
+          titleFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          bodyFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          callbacks: {
+            label: (ctx) => ctx.dataset.label + ': (' + fmt(ctx.parsed.x, 2) + ', ' + fmt(ctx.parsed.y, 2) + ')'
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          title: { display: true, text: xLabel, color: '#71717a', padding: { top: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 6, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        },
+        y: {
+          type: 'linear',
+          title: { display: true, text: yLabel, color: '#71717a', padding: { bottom: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 5, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        }
+      }
+    };
+  }
+
+  function initCharts() {
+    charts.dna = new Chart(document.getElementById('chart-dna'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'DNA Content / Cell (C)', data: [], showLine: true, pointRadius: 0, borderColor: '#a855f7', backgroundColor: '#a855f7', borderWidth: 2 },
+          { label: 'Chromosomes / Cell', data: [], showLine: true, pointRadius: 0, borderColor: '#38bdf8', backgroundColor: '#38bdf8', borderWidth: 1.8, borderDash: [5, 4] }
+        ]
+      },
+      options: makeChartOptions('Elapsed Time t (h)', 'Copies per Cell')
+    });
+
+    charts.regulators = new Chart(document.getElementById('chart-regulators'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Cyclin B / CDK1 (MPF)', data: [], showLine: true, pointRadius: 0, borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 2 },
+          { label: 'APC/C-Separase', data: [], showLine: true, pointRadius: 0, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 1.8 },
+          { label: 'Contractile Ring', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 1.6, borderDash: [4, 3] }
+        ]
+      },
+      options: makeChartOptions('Elapsed Time t (h)', 'Normalized Activity')
+    });
+
+    charts.morph = new Chart(document.getElementById('chart-morph'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Pole Separation (µm)', data: [], showLine: true, pointRadius: 0, borderColor: '#22d3ee', backgroundColor: '#22d3ee', borderWidth: 2 },
+          { label: 'Cleavage Furrow (µm)', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 1.8 }
+        ]
+      },
+      options: makeChartOptions('Elapsed Time t (h)', 'Distance (µm)')
+    });
+
+    charts.sav = new Chart(document.getElementById('chart-sav'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Surface / Volume (µm⁻¹)', data: [], showLine: true, pointRadius: 0, borderColor: '#34d399', backgroundColor: '#34d399', borderWidth: 2 }
+        ]
+      },
+      options: makeChartOptions('Elapsed Time t (h)', 'SA / V (µm⁻¹)')
+    });
+  }
+
+  function pushHistoryPoint(st, drv) {
+    HISTORY.push({
+      t: st.tHours,
+      dnaC: drv.dnaC,
+      chroms: drv.chromsPerCell,
+      mpf: drv.mpf,
+      apc: drv.apc,
+      ring: drv.ringActivity,
+      poles: drv.poleSepUm,
+      furrow: drv.furrowDiamUm,
+      sav: drv.saToV,
+      cells: drv.cellCount
+    });
+    if (HISTORY.length > MAX_HISTORY) HISTORY.shift();
+  }
+
+  function updateCharts() {
+    if (!charts.dna) return;
+    const dnaD = [], chD = [], mpfD = [], apcD = [], rngD = [], polD = [], furD = [], savD = [];
+
+    for (let i = 0; i < HISTORY.length; i++) {
+      const h = HISTORY[i];
+      dnaD.push({ x: h.t, y: h.dnaC });
+      chD.push({ x: h.t, y: h.chroms });
+      mpfD.push({ x: h.t, y: h.mpf });
+      apcD.push({ x: h.t, y: h.apc });
+      rngD.push({ x: h.t, y: h.ring });
+      polD.push({ x: h.t, y: h.poles });
+      furD.push({ x: h.t, y: h.furrow });
+      savD.push({ x: h.t, y: h.sav });
+    }
+
+    charts.dna.data.datasets[0].data = dnaD;
+    charts.dna.data.datasets[1].data = chD;
+    charts.dna.update('none');
+
+    charts.regulators.data.datasets[0].data = mpfD;
+    charts.regulators.data.datasets[1].data = apcD;
+    charts.regulators.data.datasets[2].data = rngD;
+    charts.regulators.update('none');
+
+    charts.morph.data.datasets[0].data = polD;
+    charts.morph.data.datasets[1].data = furD;
+    charts.morph.update('none');
+
+    charts.sav.data.datasets[0].data = savD;
+    charts.sav.update('none');
+  }
+
+  function clearCharts() {
+    HISTORY = [];
+    updateCharts();
+  }
+
+  // =========================================================================
+  // 7. UI, TELEMETRY, SUMMARY CARDS, COMPARISON TABLE, KATEX, EXPORT
+  // =========================================================================
+  const SLIDER_GROUPS = [
+    {
+      title: 'Genome & Cell Size',
+      items: [
+        { key: 'homologPairs', labelHtml: 'Homologous Pairs n', min: 1, max: 3, step: 1, unit: 'pairs', dec: 0, resetOnChange: true },
+        { key: 'cellRadiusUm', labelHtml: 'Cell Radius R<sub>0</sub>', min: 1.5, max: 16.0, step: 0.5, unit: 'µm', dec: 1, resetOnChange: false },
+        { key: 'crossoverPct', labelHtml: 'Crossing-Over Rate', min: 0, max: 100, step: 10, unit: '%', dec: 0, resetOnChange: false }
+      ]
+    },
+    {
+      title: 'Cycle Timing & Culture',
+      items: [
+        { key: 'cycleHours', labelHtml: 'Cycle Duration T', min: 0.3, max: 48.0, step: 0.5, unit: 'h', dec: 1, resetOnChange: false },
+        { key: 'tempC', labelHtml: 'Incubation Temp T<sub>inc</sub>', min: 20.0, max: 42.0, step: 1.0, unit: '°C', dec: 1, resetOnChange: false }
+      ]
+    }
+  ];
+
+  const ALL_SLIDER_SPECS = SLIDER_GROUPS.flatMap((g) => g.items);
+
+  const TOGGLE_GROUPS = [
+    {
+      title: 'Checkpoints & Genetic Perturbations',
+      items: [
+        { key: 'enableCrossover', label: 'Meiotic Crossing-Over', dotClass: 'bg-rose-400' },
+        { key: 'enableNondisjunction', label: 'Nondisjunction Error', dotClass: 'bg-amber-400' },
+        { key: 'inhibitSpindle', label: 'Colchicine Spindle Block', dotClass: 'bg-rose-500' },
+        { key: 'autoLoop', label: 'Continuous Cell Cycle Loop', dotClass: '' }
+      ]
+    },
+    {
+      title: 'Visual Overlays',
+      items: [
+        { key: 'showSpindle', label: 'Spindle / FtsZ Ring', dotClass: 'bg-emerald-400' },
+        { key: 'showNuclearEnv', label: 'Nuclear Envelope', dotClass: 'bg-violet-400' },
+        { key: 'showVectors', label: '2D Kinetochore Pull Arrows', dotClass: 'bg-emerald-300' }
+      ]
+    }
+  ];
+
+  const ALL_TOGGLE_SPECS = TOGGLE_GROUPS.flatMap((g) => g.items);
+
+  const sliderEls = {};
+  const toggleEls = {};
+
+  function buildSidebarControls() {
+    const presetGrid = document.getElementById('preset-grid');
+    presetGrid.innerHTML = '';
+    PRESETS.forEach((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.presetId = preset.id;
+      btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      btn.innerHTML = '<span class="text-xs font-semibold text-zinc-100 leading-snug">' + preset.name + '</span>'
+        + '<span class="mt-0.5 text-[11px] text-zinc-400 leading-snug">' + preset.shortDesc + '</span>';
+      btn.addEventListener('click', () => applyPreset(preset));
+      presetGrid.appendChild(btn);
+    });
+
+    const sliderBox = document.getElementById('slider-container');
+    sliderBox.innerHTML = '';
+    SLIDER_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-3.5' : 'flex flex-col gap-3.5';
+
+      const heading = document.createElement('div');
+      heading.className = 'text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('div');
+        row.className = 'flex flex-col gap-2';
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2 text-xs';
+        const lbl = document.createElement('label');
+        lbl.htmlFor = 'slider-' + spec.key;
+        lbl.className = 'text-zinc-200 font-medium';
+        lbl.innerHTML = spec.labelHtml;
+
+        const pill = document.createElement('span');
+        pill.id = 'val-' + spec.key;
+        pill.className = 'font-mono text-xs tabular-nums text-sky-300';
+        pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+
+        top.appendChild(lbl);
+        top.appendChild(pill);
+
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.id = 'slider-' + spec.key;
+        inp.className = 'sim-slider';
+        inp.min = String(spec.min);
+        inp.max = String(spec.max);
+        inp.step = String(spec.step);
+        inp.value = String(PARAMS[spec.key]);
+        updateSliderTrack(inp);
+
+        inp.addEventListener('input', () => {
+          PARAMS[spec.key] = Number(inp.value);
+          pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+          updateSliderTrack(inp);
+          activePresetName = 'Custom';
+          updatePresetHighlight();
+          if (spec.resetOnChange) {
+            resetSimulation(true);
+          } else {
+            updateReadoutsAndViews();
+          }
+        });
+
+        row.appendChild(top);
+        row.appendChild(inp);
+        wrap.appendChild(row);
+        sliderEls[spec.key] = { inp, pill, spec };
+      });
+
+      sliderBox.appendChild(wrap);
+    });
+
+    const toggleBox = document.getElementById('toggle-container');
+    toggleBox.innerHTML = '';
+    TOGGLE_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-2' : 'flex flex-col gap-2';
+
+      const heading = document.createElement('div');
+      heading.className = 'mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'flex w-full items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-zinc-950/50 px-3 py-2.5 text-left transition-colors hover:bg-zinc-800/60';
+
+        const left = document.createElement('span');
+        left.className = 'flex items-center gap-2.5 min-w-0 text-xs font-medium text-zinc-200';
+        if (spec.dotClass) {
+          const dot = document.createElement('span');
+          dot.className = 'h-2 w-2 shrink-0 rounded-full ' + spec.dotClass;
+          left.appendChild(dot);
+        }
+        const txt = document.createElement('span');
+        txt.className = 'truncate';
+        txt.textContent = spec.label;
+        left.appendChild(txt);
+
+        const track = document.createElement('span');
+        track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+        const knob = document.createElement('span');
+        knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+        track.appendChild(knob);
+
+        row.appendChild(left);
+        row.appendChild(track);
+        row.addEventListener('click', () => {
+          PARAMS[spec.key] = !PARAMS[spec.key];
+          syncToggleVisual(spec.key);
+          if (spec.key === 'inhibitSpindle' && !PARAMS.inhibitSpindle) {
+            STATE.arrested = false;
+          }
+          updateReadoutsAndViews();
+        });
+
+        wrap.appendChild(row);
+        toggleEls[spec.key] = { track, knob };
+        syncToggleVisual(spec.key);
+      });
+
+      toggleBox.appendChild(wrap);
+    });
+  }
+
+  function syncToggleVisual(key) {
+    const el = toggleEls[key];
+    if (!el) return;
+    const on = Boolean(PARAMS[key]);
+    if (on) {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-sky-500';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-4';
+    } else {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+    }
+  }
+
+  function syncAllControlsFromParams() {
+    ALL_SLIDER_SPECS.forEach((spec) => {
+      const ref = sliderEls[spec.key];
+      if (!ref) return;
+      ref.inp.value = String(PARAMS[spec.key]);
+      ref.pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+      updateSliderTrack(ref.inp);
+    });
+    ALL_TOGGLE_SPECS.forEach((spec) => syncToggleVisual(spec.key));
+    updatePresetHighlight();
+  }
+
+  function updatePresetHighlight() {
+    document.getElementById('active-preset-badge').textContent = activePresetName;
+    const btns = document.querySelectorAll('#preset-grid button');
+    btns.forEach((btn) => {
+      const match = PRESETS.find((pr) => pr.id === btn.dataset.presetId);
+      const active = match && match.name === activePresetName;
+      if (active) {
+        btn.className = 'flex flex-col items-start rounded-xl border border-sky-400/50 bg-sky-500/15 px-3 py-2.5 text-left transition-colors';
+      } else {
+        btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      }
+    });
+  }
+
+  function applyPreset(preset) {
+    PARAMS = Object.assign({}, preset.params);
+    activePresetName = preset.name;
+    syncAllControlsFromParams();
+    resetSimulation(true);
+  }
+
+  function updateStatusUI(drv) {
+    const pill = document.getElementById('status-pill');
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    const playIcon = document.getElementById('play-icon');
+    const playLabel = document.getElementById('play-label');
+
+    if (STATE.arrested) {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-rose-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-rose-400';
+      text.textContent = 'SAC Arrested';
+    } else if (!isRunning) {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+      text.textContent = 'Paused';
+    } else {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+      text.textContent = drv ? drv.phaseShort : 'Running';
+    }
+
+    playIcon.textContent = isRunning ? '❚❚' : '▶';
+    playLabel.textContent = isRunning ? 'Pause' : 'Start';
+  }
+
+  function updateTelemetryAndCards(st, drv) {
+    const modeLabel = drv.type === 'mitosis' ? 'Eukaryotic Mitosis' : (drv.type === 'meiosis' ? 'Eukaryotic Meiosis I & II' : 'Prokaryotic Binary Fission');
+    document.getElementById('tel-mode-badge').textContent = modeLabel + ' · Cycle #' + (st.cycleCount + 1);
+
+    document.getElementById('tel-t').textContent = fmt(st.tHours, 1) + ' h (' + fmt(drv.u * 100, 0) + '%)';
+    document.getElementById('tel-phase').textContent = drv.phaseName;
+    document.getElementById('tel-ploidy').textContent = drv.ploidyStr;
+    document.getElementById('tel-dna').textContent = fmt(drv.dnaC, 2) + ' C';
+    document.getElementById('tel-cells').textContent = drv.cellCount + (drv.cellCount === 1 ? ' cell' : ' cells');
+    document.getElementById('tel-mpf').textContent = fmt(drv.mpf, 2);
+    document.getElementById('tel-poles').textContent = fmt(drv.poleSepUm, 1) + ' µm';
+    document.getElementById('tel-furrow').textContent = fmt(drv.furrowDiamUm, 1) + ' µm';
+
+    if (drv.type === 'mitosis') {
+      document.getElementById('card-outcome').textContent = PARAMS.enableNondisjunction ? '2 Aneuploid' : '2 Identical (2n)';
+      document.getElementById('card-outcome-sub').textContent = PARAMS.enableNondisjunction ? 'Chromatid segregation error' : 'Clonal diploid somatic daughters';
+      document.getElementById('card-diversity').textContent = '1 (Clonal)';
+      document.getElementById('card-diversity-sub').textContent = 'No meiotic recombination';
+    } else if (drv.type === 'meiosis') {
+      document.getElementById('card-outcome').textContent = PARAMS.enableNondisjunction ? '4 Aneuploid (n±1)' : '4 Haploid (n)';
+      document.getElementById('card-outcome-sub').textContent = 'Reductional I + Equational II';
+      document.getElementById('card-diversity').textContent = drv.hasRec ? (drv.assortCombos + ' + Chiasmata') : (drv.assortCombos + ' combos');
+      document.getElementById('card-diversity-sub').textContent = drv.hasRec ? 'Crossing-over swaps chromatid tips' : 'Independent assortment only (2ⁿ)';
+    } else {
+      document.getElementById('card-outcome').textContent = '2 Identical (1n)';
+      document.getElementById('card-outcome-sub').textContent = 'Asexual prokaryotic clones';
+      document.getElementById('card-diversity').textContent = '1 (Clonal)';
+      document.getElementById('card-diversity-sub').textContent = 'Single circular chromosome loop';
+    }
+
+    document.getElementById('card-sav').textContent = fmt(drv.saToV, 2) + ' µm⁻¹';
+    document.getElementById('card-sav-sub').textContent = drv.cellCount > 1 ? 'Restored high diffusion ratio' : 'Decreasing as cell grows';
+
+    if (st.arrested) {
+      document.getElementById('card-sac').textContent = 'Metaphase Arrest';
+      document.getElementById('card-sac-sub').textContent = 'Colchicine blocked spindle tension';
+    } else if (PARAMS.enableNondisjunction && drv.type !== 'binary_fission') {
+      document.getElementById('card-sac').textContent = 'Segregation Error';
+      document.getElementById('card-sac-sub').textContent = 'Unequal chromosome distribution';
+    } else {
+      document.getElementById('card-sac').textContent = 'Normal Progression';
+      document.getElementById('card-sac-sub').textContent = 'Checkpoints & segregation intact';
+    }
+  }
+
+  function renderComparisonTable() {
+    const tbody = document.getElementById('comparison-tbody');
+    if (comparedRuns.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">No runs recorded yet. Click "Record Run" to compare division mechanisms.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    comparedRuns.forEach((run, idx) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-white/[0.03] transition-colors';
+      tr.innerHTML = '<td class="px-4 py-3 text-zinc-500">' + (idx + 1) + '</td>'
+        + '<td class="px-4 py-3 font-sans font-medium text-sky-300">' + run.label + '</td>'
+        + '<td class="px-4 py-3 font-sans text-zinc-300">' + run.typeName + '</td>'
+        + '<td class="px-4 py-3">' + run.parent + '</td>'
+        + '<td class="px-4 py-3 text-emerald-300">' + run.daughters + '</td>'
+        + '<td class="px-4 py-3 text-violet-300">' + run.dnaPath + '</td>'
+        + '<td class="px-4 py-3 text-rose-300">' + run.crossover + '</td>'
+        + '<td class="px-4 py-3 text-sky-300">' + fmt(run.sav, 2) + '</td>'
+        + '<td class="px-4 py-3 font-sans text-amber-300">' + run.status + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderEquations() {
+    if (typeof window.katex === 'undefined') return;
+    const eqs = [
+      { id: 'eq-1', tex: String.raw`\text{Mitosis:}\; 2n\,(2C\to 4C)\to 2\times 2n\,(2C), \qquad \text{Meiosis:}\; 2n\,(4C)\to 2\times n\,(2C)\to 4\times n\,(1C)` },
+      { id: 'eq-2', tex: String.raw`\frac{d[\mathrm{MPF}]}{dt} = k_s - k_d[\mathrm{APC/C}][\mathrm{MPF}], \qquad \mathrm{Securin} \xrightarrow{\mathrm{APC/C}} \mathrm{Separase}_{\mathrm{active}}` },
+      { id: 'eq-3', tex: String.raw`\frac{SA}{V} = \frac{4\pi R^2}{\frac{4}{3}\pi R^3} = \frac{3}{R}, \qquad \frac{(SA/V)_{\mathrm{daughter}}}{(SA/V)_{\mathrm{parent}}} = 2^{1/3} \approx 1.26` },
+      { id: 'eq-4', tex: String.raw`\frac{dR_{\mathrm{furrow}}}{dt} = -\frac{T_{\mathrm{ring}}}{2\pi\eta_{\mathrm{eff}}\,R_{\mathrm{furrow}}}, \qquad F_{\mathrm{kinet}} = N_{\mathrm{MT}}\,f_{\mathrm{depoly}}` },
+      { id: 'eq-5', tex: String.raw`\Omega_{\mathrm{gametes}} = 2^n \times \prod_{i=1}^{n}\left(1 + r_i\right), \qquad \text{Binary Fission:}\; 1n\,(1C\to 2C)\to 2\times 1n\,(1C)` },
+      { id: 'eq-6', tex: String.raw`N(t) = N_0\,2^{t/T_d}, \qquad T_d(T_{\mathrm{inc}}) = T_{d,37}\cdot Q_{10}^{-(T_{\mathrm{inc}}-37)/10}` }
+    ];
+    eqs.forEach(({ id, tex }) => {
+      const el = document.getElementById(id);
+      if (el) katex.render(tex, el, { displayMode: true, throwOnError: false });
+    });
+  }
+
+  function exportPNG() {
+    let dataUrl = '';
+    if (viewMode === '3d' && scene3D.initialized) {
+      scene3D.renderer.render(scene3D.scene, scene3D.camera);
+      dataUrl = scene3D.renderer.domElement.toDataURL('image/png');
+    } else if (canvas2D.el) {
+      dataUrl = canvas2D.el.toDataURL('image/png');
+    }
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'cell_division_' + PARAMS.divisionType + '_' + viewMode + '.png';
+    a.click();
+  }
+
+  function exportCSV() {
+    const rows = ['t_hours,DNA_C,Chromosomes_per_cell,MPF_CDK1,APC_C,ContractileRing,PoleSep_um,FurrowDiam_um,SA_to_V,CellCount'];
+    HISTORY.forEach((h) => {
+      rows.push([
+        fmt(h.t, 4), fmt(h.dnaC, 3), fmt(h.chroms, 0), fmt(h.mpf, 4),
+        fmt(h.apc, 4), fmt(h.ring, 4), fmt(h.poles, 3), fmt(h.furrow, 3),
+        fmt(h.sav, 4), fmt(h.cells, 0)
+      ].join(','));
+    });
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'cell_division_' + PARAMS.divisionType + '_telemetry.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ params: PARAMS, preset: activePresetName }));
+      flashFeedback('Setup saved to browser storage');
+    } catch (_) {
+      flashFeedback('Storage unavailable');
+    }
+  }
+
+  function restoreDefaults() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    applyPreset(PRESETS[0]);
+    flashFeedback('Restored default parameters');
+  }
+
+  function loadSavedSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.params) {
+        PARAMS = Object.assign({}, DEFAULT_PARAMS, parsed.params);
+        activePresetName = parsed.preset || 'Custom';
+      }
+    } catch (_) {}
+  }
+
+  function flashFeedback(msg) {
+    const el = document.getElementById('settings-feedback');
+    if (!el) return;
+    el.textContent = msg;
+    setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 2400);
+  }
+
+  function updateSpeedPillUI() {
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      const sp = Number(btn.dataset.speed);
+      if (Math.abs(sp - playbackSpeed) < 0.01) {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  function updateCamPillUI() {
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      if (btn.dataset.cam === currentCamPreset) {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  // =========================================================================
+  // 8. BOOTSTRAP, VIEW MODE SWITCHING, RESIZE OBSERVER & MAIN rAF LOOP
+  // =========================================================================
+  function resetSimulation(keepRunning = true) {
+    STATE = createInitialState(PARAMS);
+    HISTORY = [];
+    accumulator = 0.0;
+    historyTimer = 0.0;
+    const drv = computeDerived(STATE, PARAMS);
+    pushHistoryPoint(STATE, drv);
+    isRunning = keepRunning;
+    updateStatusUI(drv);
+    updateTelemetryAndCards(STATE, drv);
+    updateCharts();
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function updateReadoutsAndViews() {
+    const drv = computeDerived(STATE, PARAMS);
+    updateStatusUI(drv);
+    updateTelemetryAndCards(STATE, drv);
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function resizeActiveView() {
+    if (viewMode === '3d') resize3D();
+    else {
+      resize2D();
+      render2D(STATE, computeDerived(STATE, PARAMS), PARAMS);
+    }
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode;
+    const v3 = document.getElementById('view-3d');
+    const v2 = document.getElementById('view-2d');
+    const b3 = document.getElementById('btn-mode-3d');
+    const b2 = document.getElementById('btn-mode-2d');
+
+    if (mode === '3d') {
+      v3.classList.remove('hidden');
+      v2.classList.add('hidden');
+      b3.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30';
+      b2.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent';
+    } else {
+      v3.classList.add('hidden');
+      v2.classList.remove('hidden');
+      b3.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors text-zinc-400 hover:text-zinc-200 border border-transparent';
+      b2.className = 'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors bg-sky-500/20 text-sky-300 border border-sky-400/30';
+    }
+    resizeActiveView();
+    updateReadoutsAndViews();
+  }
+
+  function bindEvents() {
+    document.getElementById('btn-mode-3d').addEventListener('click', () => setViewMode('3d'));
+    document.getElementById('btn-mode-2d').addEventListener('click', () => setViewMode('2d'));
+
+    document.getElementById('btn-play-pause').addEventListener('click', () => {
+      if (STATE.halted) { resetSimulation(true); return; }
+      isRunning = !isRunning;
+      updateStatusUI(computeDerived(STATE, PARAMS));
+    });
+
+    document.getElementById('btn-step').addEventListener('click', () => {
+      isRunning = false;
+      for (let i = 0; i < 40; i++) stepPhysics(STATE, PARAMS, SIM.FIXED_DT);
+      const drv = computeDerived(STATE, PARAMS);
+      pushHistoryPoint(STATE, drv);
+      updateStatusUI(drv);
+      updateTelemetryAndCards(STATE, drv);
+      updateCharts();
+      if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+      else render2D(STATE, drv, PARAMS);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => resetSimulation(false));
+    document.getElementById('btn-replay').addEventListener('click', () => resetSimulation(true));
+
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playbackSpeed = Number(btn.dataset.speed);
+        updateSpeedPillUI();
+      });
+    });
+
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+
+    document.getElementById('btn-autofollow').addEventListener('click', (e) => {
+      autoFollow = !autoFollow;
+      e.currentTarget.textContent = 'Auto-Follow: ' + (autoFollow ? 'On' : 'Off');
+      if (autoFollow) {
+        e.currentTarget.className = 'rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 transition-colors';
+      } else {
+        e.currentTarget.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      }
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      autoFollow = false;
+      const afBtn = document.getElementById('btn-autofollow');
+      afBtn.textContent = 'Auto-Follow: Off';
+      afBtn.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      setCameraPreset('default');
+    });
+
+    document.getElementById('btn-export-png').addEventListener('click', exportPNG);
+    document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      const card = document.getElementById('viewport-card');
+      if (!document.fullscreenElement) {
+        if (card.requestFullscreen) card.requestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+    });
+
+    document.getElementById('btn-save-settings').addEventListener('click', saveSettings);
+    document.getElementById('btn-restore-defaults').addEventListener('click', restoreDefaults);
+
+    document.getElementById('btn-record-run').addEventListener('click', () => {
+      const drv = computeDerived(STATE, PARAMS);
+      const tName = drv.type === 'mitosis' ? 'Mitosis' : (drv.type === 'meiosis' ? 'Meiosis I & II' : 'Binary Fission');
+      const pStr = drv.type === 'binary_fission' ? '1n (Ring)' : ('2n = ' + drv.twoN);
+      const dStr = drv.type === 'mitosis' ? '2 × 2n' : (drv.type === 'meiosis' ? '4 × n' : '2 × 1n');
+      const pathStr = drv.type === 'mitosis' ? '2C→4C→2C' : (drv.type === 'meiosis' ? '2C→4C→2C→1C' : '1C→2C→1C');
+      const xStr = (drv.type === 'meiosis' && PARAMS.enableCrossover) ? (fmt(PARAMS.crossoverPct, 0) + '%') : 'None';
+      const stStr = STATE.arrested ? 'SAC Arrest' : (PARAMS.enableNondisjunction && drv.type !== 'binary_fission' ? 'Nondisjunction' : 'Euploid');
+
+      comparedRuns.push({
+        label: activePresetName,
+        typeName: tName,
+        parent: pStr,
+        daughters: dStr,
+        dnaPath: pathStr,
+        crossover: xStr,
+        sav: drv.saToV,
+        status: stStr
+      });
+      renderComparisonTable();
+    });
+
+    document.getElementById('btn-clear-runs').addEventListener('click', () => {
+      comparedRuns = [];
+      renderComparisonTable();
+    });
+  }
+
+  let chartFrameCounter = 0;
+
+  function mainLoop(now) {
+    requestAnimationFrame(mainLoop);
+    const rawDt = Math.max(0, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    let stepped = false;
+    if (isRunning && !STATE.halted) {
+      accumulator += Math.min(rawDt, 0.05) * playbackSpeed;
+      let subSteps = 0;
+      const maxSubSteps = 40;
+      while (accumulator >= SIM.FIXED_DT && subSteps < maxSubSteps && !STATE.halted) {
+        stepPhysics(STATE, PARAMS, SIM.FIXED_DT);
+        accumulator -= SIM.FIXED_DT;
+        historyTimer += SIM.FIXED_DT;
+        subSteps++;
+        stepped = true;
+
+        if (historyTimer >= 0.06) {
+          historyTimer = 0;
+          pushHistoryPoint(STATE, computeDerived(STATE, PARAMS));
+        }
+      }
+    }
+
+    const drv = computeDerived(STATE, PARAMS);
+    if (stepped) {
+      updateStatusUI(drv);
+      updateTelemetryAndCards(STATE, drv);
+      chartFrameCounter++;
+      if (chartFrameCounter >= 3) {
+        chartFrameCounter = 0;
+        updateCharts();
+      }
+    }
+
+    if (viewMode === '3d') sync3D(STATE, drv, PARAMS);
+    else render2D(STATE, drv, PARAMS);
+  }
+
+  function bootstrap() {
+    loadSavedSettings();
+    buildSidebarControls();
+    syncAllControlsFromParams();
+    bindEvents();
+    init2D();
+    initCharts();
+    renderEquations();
+    renderComparisonTable();
+
+    const startWhenReady = () => {
+      if (typeof window.THREE === 'undefined') {
+        setTimeout(startWhenReady, 30);
+        return;
+      }
+      init3D();
+      resetSimulation(true);
+      resizeActiveView();
+
+      const stage = document.querySelector('.viewport-stage');
+      if (stage && typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => resizeActiveView());
+        ro.observe(stage);
+      }
+      window.addEventListener('resize', resizeActiveView);
+      document.addEventListener('fullscreenchange', () => setTimeout(resizeActiveView, 60));
+
+      lastFrameTime = performance.now();
+      requestAnimationFrame(mainLoop);
+    };
+    startWhenReady();
+  }
+
+  window.addEventListener('DOMContentLoaded', bootstrap);
+})();
+</script>
+</body>
+</html>

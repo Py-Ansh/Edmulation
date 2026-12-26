@@ -94,6 +94,10 @@ const CATEGORIES = [
 ];
 
 const SELECTABLE_MODEL_ALIASES = {
+  "gemini-4-carbon": "gemini-4-carbon",
+  "gemini-4-neon": "gemini-4-neon",
+  "gemini-helium": "gemini-helium",
+  "gemini-4-helium": "gemini-helium",
   "gemini-4-hydrogen": "gemini-4-hydrogen",
   "gemini-3.8-flash": "gemini-3.8-flash",
   "gemini-3.6-flash": "gemini-3.6-flash",
@@ -103,6 +107,79 @@ const SELECTABLE_MODEL_ALIASES = {
 };
 
 const VALID_RENDER_MODES = new Set(["2d", "both", "3d"]);
+
+function validateSelectableModel(rawModel) {
+  if (rawModel === undefined || rawModel === null || String(rawModel).trim() === "") {
+    return { error: "Please select an AI model before continuing." };
+  }
+  const normalizedKey = String(rawModel).trim().toLowerCase();
+  const resolved = SELECTABLE_MODEL_ALIASES[normalizedKey] || null;
+  if (!resolved) {
+    return {
+      error:
+        "Invalid model selected. Choose Gemini 4 Carbon, Gemini 4 Neon, Gemini Helium, Gemini 4 Hydrogen, Gemini 3.8 Flash, Gemini 3.6 Flash, Gemini 3 Flash, or Gemini 3.5 Flash-Lite.",
+    };
+  }
+  return { model: resolved };
+}
+
+function ensureInitialVersion(simulation) {
+  if (!Array.isArray(simulation.versions)) {
+    simulation.versions = [];
+  }
+  if (simulation.versions.length === 0 && simulation.htmlContent) {
+    simulation.versions.push({
+      version: 1,
+      htmlContent: simulation.htmlContent,
+      instruction: "Initial version",
+      renderMode: simulation.renderMode || "both",
+      model: null,
+      createdAt: simulation.createdAt || new Date(),
+    });
+    if (!simulation.currentVersion) {
+      simulation.currentVersion = 1;
+    }
+  }
+}
+
+function nextVersionNumber(simulation) {
+  if (!Array.isArray(simulation.versions) || simulation.versions.length === 0) {
+    return 1;
+  }
+  return Math.max(...simulation.versions.map((v) => v.version || 0)) + 1;
+}
+
+function formatVersionMeta(simulation) {
+  const list =
+    Array.isArray(simulation.versions) && simulation.versions.length > 0
+      ? simulation.versions
+      : [
+          {
+            version: simulation.currentVersion || 1,
+            instruction: "Initial version",
+            renderMode: simulation.renderMode || "both",
+            model: null,
+            createdAt: simulation.createdAt || new Date(),
+          },
+        ];
+
+  return [...list]
+    .sort((a, b) => (b.version || 0) - (a.version || 0))
+    .map((v) => ({
+      version: v.version,
+      instruction: v.instruction || "Initial version",
+      renderMode: v.renderMode || "both",
+      model: v.model || null,
+      createdAt: v.createdAt,
+    }));
+}
+
+function sanitizeSimulationResponse(simulation) {
+  const obj = typeof simulation.toObject === "function" ? simulation.toObject() : { ...simulation };
+  obj.currentVersion = obj.currentVersion || 1;
+  obj.versions = formatVersionMeta(simulation);
+  return obj;
+}
 
 function inferCategory(...texts) {
   const combined = texts.filter(Boolean).join(" ").toLowerCase();
@@ -207,20 +284,9 @@ router.post("/generate", isAuthenticated, async (req, res) => {
       });
     }
 
-    let selectedModel = null;
-    if (model === undefined || model === null || String(model).trim() === "") {
-      return res.status(400).json({
-        message: "Please select an AI model before generating.",
-      });
-    }
-
-    const normalizedKey = String(model).trim().toLowerCase();
-    selectedModel = SELECTABLE_MODEL_ALIASES[normalizedKey] || null;
-    if (!selectedModel) {
-      return res.status(400).json({
-        message:
-          "Invalid model selected. Choose Gemini 4 Hydrogen, Gemini 3.8 Flash, Gemini 3.6 Flash, Gemini 3 Flash, or Gemini 3.5 Flash-Lite.",
-      });
+    const { model: selectedModel, error: modelError } = validateSelectableModel(model);
+    if (modelError) {
+      return res.status(400).json({ message: modelError });
     }
 
     const rawPrompt =
@@ -381,6 +447,17 @@ router.post("/generate", isAuthenticated, async (req, res) => {
       name,
       description,
       htmlContent: llmData.html,
+      currentVersion: 1,
+      versions: [
+        {
+          version: 1,
+          htmlContent: llmData.html,
+          instruction: cleanedPrompt || "Initial generated version",
+          renderMode: savedRenderMode,
+          model: selectedModel,
+          createdAt: new Date(),
+        },
+      ],
       userId: req.user.id,
       slug: generateSlug(name),
       visibility: selectedVisibility,
@@ -394,7 +471,7 @@ router.post("/generate", isAuthenticated, async (req, res) => {
 
     return res.status(201).json({
       message: "Simulation generated and saved successfully",
-      simulation,
+      simulation: sanitizeSimulationResponse(simulation),
     });
   } catch (error) {
     console.error("Generate simulation proxy error:", error);
@@ -472,6 +549,17 @@ router.post("/", isAuthenticated, async (req, res) => {
       name: name.trim(),
       description: description.trim(),
       htmlContent,
+      currentVersion: 1,
+      versions: [
+        {
+          version: 1,
+          htmlContent,
+          instruction: "Initial version",
+          renderMode: "both",
+          model: null,
+          createdAt: new Date(),
+        },
+      ],
 
       userId: req.user.id,
 
@@ -490,7 +578,7 @@ router.post("/", isAuthenticated, async (req, res) => {
 
     return res.status(201).json({
       message: "Simulation saved successfully",
-      simulation,
+      simulation: sanitizeSimulationResponse(simulation),
     });
 
   } catch (error) {
@@ -507,7 +595,7 @@ router.get("/my", isAuthenticated, async (req, res) => {
     const simulations = await Simulation.find({
       userId: req.user.id,
     })
-      .select("-htmlContent")
+      .select("-htmlContent -versions")
       .sort({ createdAt: -1 });
 
     return res.json({
@@ -573,7 +661,7 @@ router.get("/", async (req, res) => {
 
     const [simulations, total] = await Promise.all([
       Simulation.find(filter)
-        .select("-htmlContent")
+        .select("-htmlContent -versions")
         .populate("userId", "name avatar")
         .sort(sortOption)
         .skip((currentPage - 1) * perPage)
@@ -607,6 +695,7 @@ router.get("/:slug", isAuthenticated, async (req, res) => {
     const { slug } = req.params;
 
     const simulation = await Simulation.findOne({ slug })
+      .select("-versions.htmlContent")
       .populate("userId", "name avatar");
 
     if (!simulation) {
@@ -625,7 +714,7 @@ router.get("/:slug", isAuthenticated, async (req, res) => {
     }
 
     res.status(200).json({
-      simulation,
+      simulation: sanitizeSimulationResponse(simulation),
     });
   } catch (error) {
     console.error("Get simulation error:", error);
@@ -703,6 +792,20 @@ router.put("/:id", isAuthenticated, async (req, res) => {
         });
       }
 
+      if (htmlContent !== simulation.htmlContent) {
+        ensureInitialVersion(simulation);
+        const newVersion = nextVersionNumber(simulation);
+        simulation.versions.push({
+          version: newVersion,
+          htmlContent,
+          instruction: "Manual HTML edit",
+          renderMode: simulation.renderMode || "both",
+          model: null,
+          createdAt: new Date(),
+        });
+        simulation.currentVersion = newVersion;
+      }
+
       simulation.htmlContent = htmlContent;
     }
 
@@ -740,7 +843,7 @@ router.put("/:id", isAuthenticated, async (req, res) => {
 
     return res.json({
       message: "Simulation updated successfully",
-      simulation,
+      simulation: sanitizeSimulationResponse(simulation),
     });
 
   } catch (error) {
@@ -748,6 +851,255 @@ router.put("/:id", isAuthenticated, async (req, res) => {
 
     return res.status(500).json({
       message: "Failed to update simulation",
+    });
+  }
+});
+
+router.post("/:id/ai-edit", isAuthenticated, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        message: "Invalid simulation ID",
+      });
+    }
+
+    const { instruction, model, render_mode } = req.body || {};
+
+    if (
+      typeof instruction !== "string" ||
+      instruction.trim().length < 2 ||
+      instruction.trim().length > 2000
+    ) {
+      return res.status(400).json({
+        message: "Edit instruction must be between 2 and 2000 characters",
+      });
+    }
+
+    const { model: selectedModel, error: modelError } = validateSelectableModel(model);
+    if (modelError) {
+      return res.status(400).json({ message: modelError });
+    }
+
+    let requestedRenderMode = null;
+    if (render_mode !== undefined && render_mode !== null && String(render_mode).trim() !== "") {
+      const normalizedMode = String(render_mode).trim().toLowerCase();
+      if (!VALID_RENDER_MODES.has(normalizedMode)) {
+        return res.status(400).json({
+          message: "Invalid render_mode. Choose '2d', 'both', or '3d'.",
+        });
+      }
+      requestedRenderMode = normalizedMode;
+    }
+
+    const simulation = await Simulation.findOne({
+      _id: id,
+      userId: req.user.id,
+    });
+
+    if (!simulation) {
+      return res.status(404).json({
+        message: "Simulation not found or you do not have permission to edit it",
+      });
+    }
+
+    const cleanedInstruction = instruction.trim();
+
+    const fastApiPayload = {
+      instruction: cleanedInstruction,
+      current_html: simulation.htmlContent,
+      title: simulation.name,
+      explanation: simulation.description,
+      equations: [],
+      libraries: [],
+      model: selectedModel,
+    };
+    if (requestedRenderMode) {
+      fastApiPayload.render_mode = requestedRenderMode;
+    }
+
+    req.setTimeout(LLM_TIMEOUT_MS + 5000);
+    res.setTimeout(LLM_TIMEOUT_MS + 5000);
+
+    let llmResponse;
+    try {
+      llmResponse = await postJson(
+        `${LLM_SERVICE_URL}/edit`,
+        fastApiPayload,
+        LLM_TIMEOUT_MS
+      );
+    } catch (networkError) {
+      if (
+        networkError.name === "TimeoutError" ||
+        networkError.name === "AbortError"
+      ) {
+        return res.status(504).json({
+          message: "Simulation edit timed out. Please try again.",
+        });
+      }
+
+      console.error("FastAPI edit connection error:", networkError);
+      return res.status(503).json({
+        message: "Simulation AI service is unavailable. Please try again shortly.",
+      });
+    }
+
+    const llmData = llmResponse.data;
+
+    if (!llmResponse.ok) {
+      const upstreamMessage =
+        llmData?.detail ||
+        llmData?.error ||
+        llmData?.message ||
+        "Failed to edit simulation";
+
+      const status =
+        (llmResponse.status >= 400 && llmResponse.status < 500) ||
+        llmResponse.status === 503 ||
+        llmResponse.status === 504
+          ? llmResponse.status
+          : 502;
+
+      return res.status(status).json({
+        message:
+          typeof upstreamMessage === "string"
+            ? upstreamMessage
+            : "Failed to edit simulation",
+      });
+    }
+
+    if (
+      !llmData ||
+      typeof llmData.html !== "string" ||
+      !llmData.html.trim()
+    ) {
+      return res.status(502).json({
+        message: "Simulation service returned empty HTML content",
+      });
+    }
+
+    ensureInitialVersion(simulation);
+    const newVersion = nextVersionNumber(simulation);
+    const savedRenderMode =
+      typeof llmData.render_mode === "string" &&
+      VALID_RENDER_MODES.has(llmData.render_mode)
+        ? llmData.render_mode
+        : requestedRenderMode || simulation.renderMode || "both";
+
+    simulation.versions.push({
+      version: newVersion,
+      htmlContent: llmData.html,
+      instruction: cleanedInstruction,
+      renderMode: savedRenderMode,
+      model: selectedModel,
+      createdAt: new Date(),
+    });
+    simulation.htmlContent = llmData.html;
+    simulation.renderMode = savedRenderMode;
+    simulation.currentVersion = newVersion;
+
+    await simulation.save();
+
+    return res.json({
+      message: `Simulation updated to version ${newVersion}`,
+      simulation: sanitizeSimulationResponse(simulation),
+    });
+  } catch (error) {
+    console.error("AI edit simulation error:", error);
+
+    return res.status(500).json({
+      message: "Failed to edit simulation",
+    });
+  }
+});
+
+router.get("/:id/versions", isAuthenticated, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        message: "Invalid simulation ID",
+      });
+    }
+
+    const simulation = await Simulation.findOne({
+      _id: id,
+      userId: req.user.id,
+    }).select("currentVersion renderMode createdAt versions.version versions.instruction versions.renderMode versions.model versions.createdAt");
+
+    if (!simulation) {
+      return res.status(404).json({
+        message: "Simulation not found or you do not have permission to view its history",
+      });
+    }
+
+    return res.json({
+      currentVersion: simulation.currentVersion || 1,
+      versions: formatVersionMeta(simulation),
+    });
+  } catch (error) {
+    console.error("Get simulation versions error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch version history",
+    });
+  }
+});
+
+router.post("/:id/versions/:version/restore", isAuthenticated, async (req, res) => {
+  try {
+    const { id, version } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        message: "Invalid simulation ID",
+      });
+    }
+
+    const versionNumber = Number(version);
+    if (!Number.isInteger(versionNumber) || versionNumber < 1) {
+      return res.status(400).json({
+        message: "Invalid version number",
+      });
+    }
+
+    const simulation = await Simulation.findOne({
+      _id: id,
+      userId: req.user.id,
+    });
+
+    if (!simulation) {
+      return res.status(404).json({
+        message: "Simulation not found or you do not have permission to restore it",
+      });
+    }
+
+    ensureInitialVersion(simulation);
+
+    const target = simulation.versions.find((v) => v.version === versionNumber);
+    if (!target) {
+      return res.status(404).json({
+        message: `Version ${versionNumber} not found`,
+      });
+    }
+
+    simulation.htmlContent = target.htmlContent;
+    simulation.renderMode = target.renderMode || simulation.renderMode || "both";
+    simulation.currentVersion = target.version;
+
+    await simulation.save();
+
+    return res.json({
+      message: `Restored version ${target.version}`,
+      simulation: sanitizeSimulationResponse(simulation),
+    });
+  } catch (error) {
+    console.error("Restore simulation version error:", error);
+
+    return res.status(500).json({
+      message: "Failed to restore simulation version",
     });
   }
 });

@@ -46,6 +46,35 @@ const simulationAPI = {
         });
         return res.data;
     },
+    aiEdit: async (id, data, accessToken) => {
+        const res = await api.post(`/simulations/${id}/ai-edit`, data, {
+            timeout: 900000,
+            headers: {
+                Authorization: `Bearer ${accessToken}`,
+            },
+        });
+        return res.data;
+    },
+    getVersions: async (id, accessToken) => {
+        const res = await api.get(`/simulations/${id}/versions`, {
+            headers: {
+                Authorization: `Bearer ${accessToken}`,
+            },
+        });
+        return res.data;
+    },
+    restoreVersion: async (id, version, accessToken) => {
+        const res = await api.post(
+            `/simulations/${id}/versions/${version}/restore`,
+            {},
+            {
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                },
+            }
+        );
+        return res.data;
+    },
     delete: async (id, accessToken) => {
         const res = await api.delete(`/simulations/${id}`, {
             headers: {

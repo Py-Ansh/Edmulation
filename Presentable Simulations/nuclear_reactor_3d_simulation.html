@@ -1,0 +1,2281 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <!-- Tailwind CSS v4 + Inter & JetBrains Mono -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/400.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.3.2/600.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.1/500.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" crossorigin="anonymous"></script>
+
+  <!-- Chart.js 4.6.3 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+
+  <!-- KaTeX 0.19.1 + mhchem -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/mhchem.min.js" crossorigin="anonymous"></script>
+
+  <!-- Three.js r187 + OrbitControls + RoomEnvironment -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE_NS from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    window.THREE = Object.assign({}, THREE_NS, { OrbitControls, RoomEnvironment });
+  </script>
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: 'Inter', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+  </style>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nuclear Reactor Core Studio — 3D PWR Kinetics & Thermal-Hydraulics</title>
+
+  <style>
+    * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+    input[type="range"].sim-slider {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      border-radius: 9999px; outline: none; cursor: pointer;
+      background: linear-gradient(to right, #38bdf8 var(--pct, 50%), rgba(255, 255, 255, 0.12) var(--pct, 50%));
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+      border-radius: 9999px; background: #38bdf8; border: 2px solid #09090b;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0, 0, 0, 0.6);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    input[type="range"].sim-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+    }
+    input[type="range"].sim-slider::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 9999px; background: #38bdf8;
+      border: 2px solid #09090b; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+      transition: transform 0.12s ease;
+    }
+    .viewport-stage {
+      position: relative; flex: 0 0 auto; flex-shrink: 0; width: 100%;
+      height: clamp(380px, 62vh, 580px); min-height: 280px; overflow: hidden;
+    }
+    @media (max-width: 768px) { .viewport-stage { height: clamp(280px, 48vh, 400px); } }
+    .chart-wrap { position: relative; height: 256px; width: 100%; }
+  </style>
+</head>
+<body class="bg-[#050507] text-zinc-100 font-sans antialiased overflow-x-hidden selection:bg-sky-500/30">
+
+  <!-- Sticky Instrument Header (3D Studio Only) -->
+  <header class="sticky top-0 z-40 min-h-16 border-b border-white/[0.07] bg-[#050507]/90 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-4 px-5 py-3 lg:px-8">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-400">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="2.2" fill="currentColor"></circle>
+            <path d="M12 12 7.5 4.2a9 9 0 0 1 9 0z"></path>
+            <path d="M12 12 4.2 16.5a9 9 0 0 1 0-9z"></path>
+            <path d="M12 12 19.8 16.5a9 9 0 0 1-9 4.5z"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-3">
+            <h1 class="truncate text-base font-semibold tracking-tight text-zinc-50">
+              Inside a Nuclear Reactor — 3D PWR Core
+            </h1>
+            <span id="status-pill" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
+              <span id="status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              <span id="status-text">Critical</span>
+            </span>
+          </div>
+          <p class="hidden truncate text-xs text-zinc-400 mt-0.5 sm:block">
+            Point Reactor Kinetics, Delayed Neutrons, Control Rods, Cherenkov Glow &amp; Thermal-Hydraulics
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="hidden items-center gap-1.5 rounded-lg border border-sky-400/25 bg-sky-500/10 px-3 py-1.5 font-mono text-[11px] font-medium text-sky-300 sm:inline-flex">
+          3D Cutaway Vessel
+        </span>
+
+        <div class="hidden h-5 w-px bg-white/[0.08] sm:block"></div>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-export-png" type="button" title="Download 3D PNG Snapshot" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <path d="m21 15-5-5L5 21"></path>
+            </svg>
+            <span>PNG</span>
+          </button>
+
+          <button id="btn-export-csv" type="button" title="Download Reactor Telemetry CSV" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>CSV</span>
+          </button>
+
+          <button id="btn-fullscreen" type="button" title="Toggle Fullscreen" class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span class="hidden sm:inline">Fullscreen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Spacious Workspace Grid -->
+  <main class="mx-auto grid max-w-[1720px] grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-8 lg:px-8 lg:py-8">
+
+    <!-- Left Sticky Controls Sidebar -->
+    <aside class="flex flex-col gap-5 lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto lg:pr-1.5">
+
+      <!-- Presets Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-3.5 flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Scenarios</h2>
+          <span id="active-preset-badge" class="truncate max-w-[155px] rounded-full bg-sky-500/15 border border-sky-400/20 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">Critical 100%</span>
+        </div>
+        <div id="preset-grid" class="grid grid-cols-2 gap-2"></div>
+      </section>
+
+      <!-- Parameters Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Core Controls</h2>
+          <span class="text-[11px] text-zinc-500">PWR 3000 MWth</span>
+        </div>
+        <div id="slider-container" class="flex flex-col gap-5"></div>
+      </section>
+
+      <!-- Feedback & Visual Overlays Card -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <h2 class="mb-3.5 text-xs font-semibold uppercase tracking-widest text-zinc-400">Safety &amp; 3D Visuals</h2>
+        <div id="toggle-container" class="flex flex-col gap-5"></div>
+
+        <div class="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/[0.07] pt-4">
+          <button id="btn-save-settings" type="button" class="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/20">
+            Save Setup
+          </button>
+          <button id="btn-restore-defaults" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/70 px-3 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700/80 hover:text-white">
+            Reset All
+          </button>
+        </div>
+        <p id="settings-feedback" class="mt-2 min-h-[16px] text-center font-mono text-[11px] text-emerald-400"></p>
+      </section>
+    </aside>
+
+    <!-- Right Main Instrumentation Column -->
+    <div class="flex min-w-0 flex-col gap-6">
+
+      <!-- 1. Viewport Card (Unobstructed 3D-Only Stage + Unified Control Dock) -->
+      <section id="viewport-card" class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] overflow-hidden">
+        <!-- Strictly Unobstructed 3D Canvas Stage -->
+        <div class="viewport-stage bg-[#060911]">
+          <div id="view-3d" class="h-full w-full"></div>
+        </div>
+
+        <!-- Unified Control & Camera Dock -->
+        <div class="border-t border-white/[0.08] bg-zinc-950/80 px-5 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <!-- Playback & Emergency SCRAM Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-play-pause" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-sky-400">
+                <span id="play-icon">❚❚</span>
+                <span id="play-label">Pause</span>
+              </button>
+              <button id="btn-scram" type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-500/20 px-3.5 py-2 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-500/35">
+                <span>⏻</span>
+                <span>SCRAM</span>
+              </button>
+              <button id="btn-step" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Step
+              </button>
+              <button id="btn-reset" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Reset
+              </button>
+              <button id="btn-replay" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800">
+                Replay
+              </button>
+
+              <!-- Speed Multiplier Pills -->
+              <div class="ml-1 inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="speed-pills">
+                <button type="button" data-speed="0.25" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.25×</button>
+                <button type="button" data-speed="0.5" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">0.5×</button>
+                <button type="button" data-speed="1" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors">1×</button>
+                <button type="button" data-speed="2" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">2×</button>
+                <button type="button" data-speed="4" class="rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">4×</button>
+              </div>
+            </div>
+
+            <!-- 3D Camera Presets & Follow Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex items-center rounded-xl border border-white/[0.08] bg-zinc-900/90 p-1" id="cam-pills">
+                <button type="button" data-cam="default" class="rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors">Default</button>
+                <button type="button" data-cam="core" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Core Close</button>
+                <button type="button" data-cam="side" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Side</button>
+                <button type="button" data-cam="top" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Top</button>
+                <button type="button" data-cam="follow" class="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Follow</button>
+              </div>
+
+              <button id="btn-autofollow" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Auto-Orbit: Off
+              </button>
+              <button id="btn-reset-cam" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800">
+                Reset View
+              </button>
+            </div>
+          </div>
+
+          <!-- Spacious 3D Core Legend Strip -->
+          <div class="mt-3.5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.06] pt-3 text-xs text-zinc-400">
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Fast Neutrons &amp; Fission Sparks</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-cyan-400"></span>Thermalized Neutrons</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-blue-500"></span>Cherenkov Radiation Glow</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-orange-500"></span>UO<sub>2</sub> Fuel Rods (Glow by Temp)</span>
+            <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-zinc-400"></span>B<sub>4</sub>C Control Rods</span>
+            <span class="ml-auto hidden font-mono text-[11px] text-zinc-500 xl:inline">Drag to orbit · Scroll to zoom</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Live Telemetry Strip (Spacious 8-Readout Control Room Panel) -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-widest text-zinc-400">Core Instrumentation Telemetry</h2>
+          <span class="font-mono text-[11px] text-zinc-500">Implicit Point Kinetics · β = 650 pcm · 155 bar Nominal</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-4">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Elapsed Time</div>
+            <div id="tel-t" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">0.00 s</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Thermal Power P</div>
+            <div id="tel-power" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-sky-300">3000 MW</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Multiplication k<sub>eff</sub></div>
+            <div id="tel-keff" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-emerald-300">1.0000</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Reactivity ρ</div>
+            <div id="tel-rho" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-violet-300">0 pcm</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Fuel Center Temp T<sub>f</sub></div>
+            <div id="tel-tf" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-amber-300">920 °C</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Coolant Outlet T<sub>out</sub></div>
+            <div id="tel-tout" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-cyan-300">326 °C</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Control Rod Depth</div>
+            <div id="tel-rods" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-zinc-100">45.0%</div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 px-4 py-3.5">
+            <div class="text-xs text-zinc-400">Steam Void Fraction</div>
+            <div id="tel-void" class="mt-1.5 font-mono text-lg font-semibold tabular-nums text-rose-300">0.0%</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Four Analytical Summary Metric Cards -->
+      <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Criticality State</span>
+            <span class="rounded-md bg-emerald-500/10 border border-emerald-400/20 px-2 py-0.5 font-mono text-[11px] text-emerald-300">ρ / β</span>
+          </div>
+          <div id="card-state" class="mt-3 font-sans text-lg font-semibold text-zinc-50">Critical Steady</div>
+          <div id="card-state-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Reactivity 0.00 dollars</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Electrical Output</span>
+            <span class="rounded-md bg-sky-500/10 border border-sky-400/20 px-2 py-0.5 font-mono text-[11px] text-sky-300">MWe</span>
+          </div>
+          <div id="card-mwe" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">1020 MWe</div>
+          <div id="card-mwe-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Decay heat 195 MWth (34% η)</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Thermal Margin</span>
+            <span class="rounded-md bg-amber-500/10 border border-amber-400/20 px-2 py-0.5 font-mono text-[11px] text-amber-300">UO<sub>2</sub></span>
+          </div>
+          <div id="card-margin" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">1920 °C</div>
+          <div id="card-margin-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Below 2840 °C UO<sub>2</sub> melt limit</div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Saturation Margin</span>
+            <span class="rounded-md bg-cyan-500/10 border border-cyan-400/20 px-2 py-0.5 font-mono text-[11px] text-cyan-300">T<sub>sat</sub></span>
+          </div>
+          <div id="card-tsat" class="mt-3 font-mono text-xl font-semibold tabular-nums text-zinc-50">344 °C</div>
+          <div id="card-tsat-sub" class="mt-1.5 text-xs text-zinc-400 leading-relaxed">Subcooled by 18 °C at 155 bar</div>
+        </div>
+      </section>
+
+      <!-- 4. Four Synchronized Real-Time Linear-Axis Chart.js Graphs -->
+      <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Thermal Fission Power &amp; Decay Heat</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Instantaneous fission power P(t) and fission-product decay heat tail</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">MWth vs s</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-power"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Core Reactivity &amp; Multiplication Factor</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">Net reactivity ρ(t) in pcm vs. prompt-critical threshold (+650 pcm)</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">pcm vs s</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-rho"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Fuel &amp; Coolant Outlet Temperatures</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">UO<sub>2</sub> fuel pellet centerline T<sub>f</sub>(t) and hot-leg coolant T<sub>out</sub>(t)</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">°C vs s</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-temp"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-5">
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">Control Rod Integral Worth Curve</h3>
+              <p class="mt-0.5 text-xs text-zinc-400">S-shaped cosine-flux absorber worth W(z) with live rod bank position</p>
+            </div>
+            <span class="shrink-0 rounded-md bg-zinc-950/80 border border-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-zinc-400">pcm vs %</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-worth"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Comparison Mode Table -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Reactor Operating Run Comparison</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Log transient scenarios, rod positions, peak temperatures, and void feedback outcomes.</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button id="btn-record-run" type="button" class="rounded-xl border border-sky-400/30 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/25">
+              + Record Run
+            </button>
+            <button id="btn-clear-runs" type="button" class="rounded-xl border border-white/[0.08] bg-zinc-800/80 px-3.5 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white">
+              Clear Runs
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-white/[0.06] bg-zinc-950/40">
+          <table class="w-full text-left font-mono text-xs">
+            <thead>
+              <tr class="border-b border-white/[0.08] bg-zinc-950/60 text-[11px] text-zinc-400">
+                <th class="px-4 py-3 font-medium">#</th>
+                <th class="px-4 py-3 font-sans font-medium">Scenario</th>
+                <th class="px-4 py-3 font-medium">Rods (%)</th>
+                <th class="px-4 py-3 font-medium">Flow (%)</th>
+                <th class="px-4 py-3 font-medium">Boron (ppm)</th>
+                <th class="px-4 py-3 font-medium">P (MW)</th>
+                <th class="px-4 py-3 font-medium">k<sub>eff</sub></th>
+                <th class="px-4 py-3 font-medium">T<sub>f,max</sub> (°C)</th>
+                <th class="px-4 py-3 font-medium">Void (%)</th>
+                <th class="px-4 py-3 font-sans font-medium">State</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-tbody" class="divide-y divide-white/[0.05] text-zinc-200">
+              <tr>
+                <td colspan="10" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">
+                  No runs recorded yet. Click "Record Run" to snapshot the active core state.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. KaTeX Governing Equations Grid -->
+      <section class="bg-zinc-900/70 border border-white/[0.08] rounded-2xl backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] p-6">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-100">Governing Nuclear Reactor Physics Equations</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Point kinetics with delayed neutron precursors coupled to two-node fuel/coolant thermal-hydraulics.</p>
+          </div>
+          <span class="rounded-md bg-zinc-950/80 border border-white/[0.07] px-2.5 py-1 font-mono text-[11px] text-zinc-400">U-235 Thermal Fission · PWR</span>
+        </div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-sky-300">1. Point Reactor Kinetics &amp; Precursors</div>
+            <div id="eq-1" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-violet-300">2. Reactivity &amp; Multiplication Factor</div>
+            <div id="eq-2" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-amber-300">3. Control Rod Integral Worth &amp; Feedback</div>
+            <div id="eq-3" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-rose-300">4. Two-Node Fuel &amp; Coolant Energy Balance</div>
+            <div id="eq-4" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-emerald-300">5. Uranium-235 Thermal Fission Reaction</div>
+            <div id="eq-5" class="text-zinc-100"></div>
+          </div>
+          <div class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-5 overflow-x-auto">
+            <div class="mb-3 text-xs font-semibold text-cyan-300">6. Cherenkov Radiation Threshold in Water</div>
+            <div id="eq-6" class="text-zinc-100"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. HELPERS (Strict fmt / clamp / procedural textures / sprites / slider)
+  // =========================================================================
+  const fmt = (v, d = 2, fallback = '0.00') => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toFixed(d) : fallback;
+  };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+
+  function makeCanvasTexture(width, height, drawFn, repeatX = 1, repeatY = 1) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    drawFn(ctx, width, height);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeLabelSprite(initialText, options = {}) {
+    const w = options.width || 360;
+    const h = options.height || 66;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const redraw = (text, accent = options.accent || '#38bdf8') => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(8, 11, 18, 0.88)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      const r = 14;
+      ctx.beginPath();
+      ctx.moveTo(r, 4);
+      ctx.lineTo(w - r, 4);
+      ctx.quadraticCurveTo(w - 4, 4, w - 4, r);
+      ctx.lineTo(w - 4, h - r);
+      ctx.quadraticCurveTo(w - 4, h - 4, w - r, h - 4);
+      ctx.lineTo(r, h - 4);
+      ctx.quadraticCurveTo(4, h - 4, 4, h - r);
+      ctx.lineTo(4, r);
+      ctx.quadraticCurveTo(4, 4, r, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f4f4f5';
+      ctx.font = options.font || '600 22px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h / 2 + 1);
+      tex.needsUpdate = true;
+    };
+
+    redraw(initialText);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    const scaleX = options.scaleX || 1.75;
+    sprite.scale.set(scaleX, scaleX * (h / w), 1);
+    sprite.userData.redraw = redraw;
+    return sprite;
+  }
+
+  function updateSliderTrack(inputEl) {
+    const min = Number(inputEl.min);
+    const max = Number(inputEl.max);
+    const val = Number(inputEl.value);
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    inputEl.style.setProperty('--pct', pct + '%');
+  }
+
+  // =========================================================================
+  // 2. DEFAULT_PARAMS, PRESETS (8 Distinct Nuclear Scenarios), PARAMS
+  // =========================================================================
+  const STORAGE_KEY = 'nuclear_reactor_3d_studio_v1';
+
+  const DEFAULT_PARAMS = {
+    rodTargetPct: 45.0,
+    flowPct: 100.0,
+    boronPpm: 800,
+    enrichment: 3.5,
+    pressBar: 155,
+    initPowerMW: 3000,
+    initTf: 920,
+    initTm: 308,
+    initRodPct: 45.0,
+    autoScramDelay: -1,
+    enableDoppler: true,
+    positiveVoid: false,
+    autoSafetyScram: true,
+    showCherenkov: true,
+    showNeutrons: true,
+    showCoolantFlow: true,
+    showVesselWall: true
+  };
+
+  const PRESETS = [
+    {
+      id: 'critical_100',
+      name: 'Critical 100%',
+      shortDesc: 'Steady 3000 MWth PWR',
+      params: {
+        rodTargetPct: 45.0, flowPct: 100.0, boronPpm: 800, enrichment: 3.5, pressBar: 155,
+        initPowerMW: 3000, initTf: 920, initTm: 308, initRodPct: 45.0, autoScramDelay: -1,
+        enableDoppler: true, positiveVoid: false, autoSafetyScram: true,
+        showCherenkov: true, showNeutrons: true, showCoolantFlow: true, showVesselWall: true
+      }
+    },
+    {
+      id: 'reactor_startup',
+      name: 'Reactor Startup',
+      shortDesc: 'Rod withdrawal climb',
+      params: {
+        rodTargetPct: 53.0, flowPct: 100.0, boronPpm: 800, enrichment: 3.5, pressBar: 155,
+        initPowerMW: 25, initTf: 295, initTm: 290.5, initRodPct: 68.0, autoScramDelay: -1,
+        enableDoppler: true, positiveVoid: false, autoSafetyScram: true,
+        showCherenkov: true, showNeutrons: true, showCoolantFlow: true, showVesselWall: true
+      }
+    },
+    {
+      id: 'power_ramp',
+      name: 'Power Ramp-Up',
+      shortDesc: 'Doppler self-stabilized',
+      params: {
+        rodTargetPct: 42.0, flowPct: 100.0, boronPpm: 800, enrichment: 3.5, pressBar: 155,
+        initPowerMW: 2200, initTf: 752, initTm: 303.2, initRodPct: 48.0, autoScramDelay: -1,
+        enableDoppler: true, positiveVoid: false, autoSafetyScram: true,
+        showCherenkov: true, showNeutrons: true, showCoolantFlow: true, showVesselWall: true
+      }
+    },
+    {
+      id: 'emergency_scram',
+      name: 'Emergency SCRAM',
+      shortDesc: 'Rapid shutdown to decay',
+      params: {
+        rodTargetPct: 45.0, flowPct: 100.0, boronPpm: 800, enrichment: 3.5, pressBar: 155,
+        initPowerMW: 3000, initTf: 920, initTm: 308, initRodPct: 45.0, autoScramDelay: 1.5,
+        enableDoppler: true, positiveVoid: false, autoSafetyScram: true,
+        showCherenkov: true, showNeutrons: true, showCoolantFlow: true, showVesselWall: true
+      }
+    },
+    {
+      id: 'coolant_loss',
+      name: 'Coolant Loss (PWR)',
+      shortDesc: 'Negative void self-brake',
+      params: {
+        rodTargetPct: 45.0, flowPct: 16.0, boronPpm: 800, enrichment: 3.5, pressBar: 155,
+        initPowerMW: 3000, initTf: 920, initTm: 308, initRodPct: 45.0, autoScramDelay: -1,
+        enableDoppler: true, positiveVoid: false, autoSafetyScram: true,
+        showCherenkov: true, showNeutrons: true, showCoolantFlow: true, showVesselWall: true
+      }
+    },
+    {
+      id: 'positive_void',
+      name: 'Positive Void',
+      shortDesc: 'RBMK-style void surge',
+      params: {
+        rodTargetPct: 45.0, flowPct: 28.0, boronPpm: 760, enrichment: 3.5, pressBar: 80,
+        initPowerMW: 2600, initTf: 850, initTm: 306, initRodPct: 45.0, autoScramDelay: -1,
+        enableDoppler: true, positiveVoid: true, autoSafetyScram: false,
+        showCherenkov: true, showNeutrons: true, showCoolantFlow: true, showVesselWall: true
+      }
+    },
+    {
+      id: 'prompt_critical',
+      name: 'Prompt Excursion',
+      shortDesc: 'Reactivity spike & quench',
+      params: {
+        rodTargetPct: 40.0, flowPct: 100.0, boronPpm: 720, enrichment: 3.7, pressBar: 155,
+        initPowerMW: 1200, initTf: 550, initTm: 298, initRodPct: 40.0, autoScramDelay: -1,
+        enableDoppler: true, positiveVoid: false, autoSafetyScram: false,
+        showCherenkov: true, showNeutrons: true, showCoolantFlow: true, showVesselWall: true
+      }
+    },
+    {
+      id: 'boron_dilution',
+      name: 'Boron Dilution',
+      shortDesc: 'Low boron high output',
+      params: {
+        rodTargetPct: 45.0, flowPct: 100.0, boronPpm: 250, enrichment: 3.5, pressBar: 155,
+        initPowerMW: 2800, initTf: 880, initTm: 307, initRodPct: 45.0, autoScramDelay: -1,
+        enableDoppler: true, positiveVoid: false, autoSafetyScram: true,
+        showCherenkov: true, showNeutrons: true, showCoolantFlow: true, showVesselWall: true
+      }
+    }
+  ];
+
+  let PARAMS = Object.assign({}, DEFAULT_PARAMS);
+  let activePresetName = PRESETS[0].name;
+
+  // =========================================================================
+  // 3. PURE NUCLEAR KINETICS & THERMAL-HYDRAULICS KERNEL (ZERO DOM / THREE)
+  // =========================================================================
+  const CORE = {
+    BETA: 0.0065,
+    LAMBDA_D: 0.08,
+    GEN_TIME: 0.001,
+    P_NOM: 3000.0,
+    DECAY_FRAC: 0.065,
+    T_IN: 290.0,
+    T_F0: 920.0,
+    T_M0: 308.0,
+    C_F: 16.0,
+    C_M: 120.0,
+    W_MAX: 0.085,
+    UO2_MELT_C: 2840.0,
+    FIXED_DT: 0.005
+  };
+  CORE.P_TOT_NOM = CORE.P_NOM * (1.0 + CORE.DECAY_FRAC);
+  CORE.H_FM = CORE.P_TOT_NOM / (CORE.T_F0 - CORE.T_M0);
+  CORE.M_CP_NOM = CORE.P_TOT_NOM / (2.0 * (CORE.T_M0 - CORE.T_IN));
+
+  function rodWorthFrac(z) {
+    const zc = clamp(z, 0.0, 1.0);
+    return zc - Math.sin(2.0 * Math.PI * zc) / (2.0 * Math.PI);
+  }
+
+  function waterSatTempC(pressBar) {
+    return 100.0 * Math.pow(Math.max(10.0, pressBar), 0.245);
+  }
+
+  function createInitialState(p) {
+    const P0 = Math.max(0.5, p.initPowerMW);
+    return {
+      P: P0,
+      C: (CORE.BETA / (CORE.LAMBDA_D * CORE.GEN_TIME)) * P0,
+      Pdecay: P0 * CORE.DECAY_FRAC,
+      Tf: p.initTf,
+      Tm: p.initTm,
+      rodZ: p.initRodPct / 100.0,
+      t: 0.0,
+      scramActive: false,
+      scramReason: '',
+      maxPower: P0,
+      maxTf: p.initTf,
+      maxVoid: 0.0,
+      halted: false
+    };
+  }
+
+  function computeReactivity(rodZ, Tf, Tm, p) {
+    const Tsat = waterSatTempC(p.pressBar);
+    const voidFrac = clamp((Tm - (Tsat - 12.0)) / 36.0, 0.0, 0.85);
+
+    const rhoBase = CORE.W_MAX * rodWorthFrac(0.45);
+    const rhoEnrich = (p.enrichment - 3.5) * 0.008;
+    const rhoBoron = -(p.boronPpm - 800.0) * 0.65e-5;
+    const rhoRods = -CORE.W_MAX * rodWorthFrac(rodZ);
+    const rhoDoppler = p.enableDoppler ? (-3.6e-5) * (Tf - CORE.T_F0) : 0.0;
+    const alphaM = p.positiveVoid ? 1.5e-4 : -2.4e-4;
+    const alphaV = p.positiveVoid ? 0.028 : -0.028;
+    const rhoMod = alphaM * (Tm - CORE.T_M0) + alphaV * voidFrac;
+
+    const rho = rhoBase + rhoEnrich + rhoBoron + rhoRods + rhoDoppler + rhoMod;
+    const keff = 1.0 / Math.max(0.25, 1.0 - rho);
+    return { rho, keff, Tsat, voidFrac, rhoRods, rhoDoppler, rhoMod };
+  }
+
+  function stepPhysics(state, p, dt) {
+    // Scheduled preset SCRAM trigger
+    if (!state.scramActive && p.autoScramDelay >= 0 && state.t >= p.autoScramDelay) {
+      state.scramActive = true;
+      state.scramReason = 'Scheduled SCRAM';
+    }
+
+    // Automatic Safety Trip (High Fuel Temp or Overpower)
+    if (!state.scramActive && p.autoSafetyScram && (state.Tf > 1750.0 || state.P > 4400.0)) {
+      state.scramActive = true;
+      state.scramReason = 'Auto Safety Trip';
+    }
+
+    // Control Rod Drive Motion (Rapid SCRAM gravity drop vs motorized drive)
+    if (state.scramActive) {
+      state.rodZ = Math.min(1.0, state.rodZ + 0.90 * dt);
+    } else {
+      const targetZ = p.rodTargetPct / 100.0;
+      const dz = targetZ - state.rodZ;
+      state.rodZ = clamp(state.rodZ + clamp(dz, -0.025 * dt, 0.025 * dt), 0.0, 1.0);
+    }
+
+    const rInfo = computeReactivity(state.rodZ, state.Tf, state.Tm, p);
+    const rho = rInfo.rho;
+    const voidFrac = rInfo.voidFrac;
+
+    // 5-substep implicit backward Euler for stiff point kinetics (unconditionally stable)
+    const S = 0.12;
+    const sub = 5;
+    const h = dt / sub;
+    for (let s = 0; s < sub; s++) {
+      const a = (rho - CORE.BETA) / CORE.GEN_TIME;
+      const b = CORE.BETA / CORE.GEN_TIME;
+      const m11 = 1.0 - h * a;
+      const m12 = -h * CORE.LAMBDA_D;
+      const m21 = -h * b;
+      const m22 = 1.0 + h * CORE.LAMBDA_D;
+      const det = Math.max(1e-6, m11 * m22 - m12 * m21);
+      const rhs1 = state.P + h * S;
+      const rhs2 = state.C;
+      const Pn = (m22 * rhs1 - m12 * rhs2) / det;
+      const Cn = (-m21 * rhs1 + m11 * rhs2) / det;
+      state.P = clamp(Pn, 0.01, 12000.0);
+      state.C = Math.max(0.0, Cn);
+    }
+
+    // Decay heat evolution & 2-node thermal hydraulics
+    state.Pdecay += dt * (CORE.DECAY_FRAC * state.P - state.Pdecay) / 14.0;
+    const Ptot = state.P + state.Pdecay;
+    const flow = Math.max(0.05, p.flowPct / 100.0);
+    const hEff = CORE.H_FM * (1.0 - 0.50 * voidFrac);
+
+    const dTf = (Ptot - hEff * (state.Tf - state.Tm)) / CORE.C_F;
+    const dTm = (hEff * (state.Tf - state.Tm) - 2.0 * CORE.M_CP_NOM * flow * (state.Tm - CORE.T_IN)) / CORE.C_M;
+    state.Tf = clamp(state.Tf + dt * dTf, CORE.T_IN, 3200.0);
+    state.Tm = clamp(state.Tm + dt * dTm, CORE.T_IN, 550.0);
+
+    state.t += dt;
+    if (state.P > state.maxPower) state.maxPower = state.P;
+    if (state.Tf > state.maxTf) state.maxTf = state.Tf;
+    if (voidFrac > state.maxVoid) state.maxVoid = voidFrac;
+  }
+
+  function computeDerived(state, p) {
+    const rInfo = computeReactivity(state.rodZ, state.Tf, state.Tm, p);
+    const rhoPcm = rInfo.rho * 1e5;
+    const rhoDollars = rInfo.rho / CORE.BETA;
+    const Tout = 2.0 * state.Tm - CORE.T_IN;
+    const Ptot = state.P + state.Pdecay;
+    const MWe = Ptot * 0.34;
+    const meltMargin = CORE.UO2_MELT_C - state.Tf;
+    const subcool = rInfo.Tsat - Tout;
+
+    let critLabel = 'Critical Steady';
+    if (state.scramActive) critLabel = 'SCRAM Shutdown';
+    else if (rInfo.rho >= CORE.BETA) critLabel = 'Prompt Supercritical';
+    else if (rhoPcm > 25) critLabel = 'Supercritical';
+    else if (rhoPcm < -25) critLabel = 'Subcritical';
+
+    return {
+      rho: rInfo.rho,
+      rhoPcm,
+      rhoDollars,
+      keff: rInfo.keff,
+      Tsat: rInfo.Tsat,
+      voidFrac: rInfo.voidFrac,
+      voidPct: rInfo.voidFrac * 100.0,
+      rodPct: state.rodZ * 100.0,
+      Tout, Ptot, MWe, meltMargin, subcool,
+      critLabel
+    };
+  }
+
+  // Runtime state & history
+  let STATE = createInitialState(PARAMS);
+  let HISTORY = [];
+  const MAX_HISTORY = 800;
+
+  let isRunning = true;
+  let playbackSpeed = 1.0;
+  let autoOrbit = false;
+  let currentCamPreset = 'default';
+  let accumulator = 0.0;
+  let historyTimer = 0.0;
+  let lastFrameTime = performance.now();
+  let comparedRuns = [];
+
+  // =========================================================================
+  // 4. THREE.JS r187 STUDIO 3D MODULE (Cutaway PWR Vessel + Active Core)
+  // =========================================================================
+  const CORE_Y0 = 1.45;      // Lower core support plate Y
+  const CORE_H = 3.20;       // Active fuel rod height
+  const CORE_TOP_Y = CORE_Y0 + CORE_H; // 4.65
+  const RPV_RAD = 2.28;
+
+  const scene3D = {
+    initialized: false,
+    container: null,
+    renderer: null,
+    scene: null,
+    camera: null,
+    controls: null,
+    vesselGroup: null,
+    fuelMat: null,
+    cherenkovMat: null,
+    cherenkovCoreMat: null,
+    cherenkovLight: null,
+    controlRodCluster: null,
+    fastNeutrons: null,
+    fastData: [],
+    thermalNeutrons: null,
+    thermalData: [],
+    fissionSparks: null,
+    sparkData: [],
+    coolantParticles: null,
+    coolantData: [],
+    coolantMat: null,
+    powerSprite: null,
+    rodSprite: null,
+    outletSprite: null,
+    lastSpriteUpdate: 0
+  };
+
+  function init3D() {
+    if (scene3D.initialized || typeof window.THREE === 'undefined') return;
+    const container = document.getElementById('view-3d');
+    scene3D.container = container;
+
+    const w = Math.max(container.clientWidth, 320);
+    const h = Math.max(container.clientHeight, 280);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060911);
+    scene.fog = new THREE.FogExp2(0x060911, 0.015);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.72;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 130);
+    camera.position.set(5.4, 5.1, 7.6);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.minDistance = 2.4;
+    controls.maxDistance = 24.0;
+    controls.target.set(0, CORE_Y0 + CORE_H * 0.5, 0);
+    controls.update();
+
+    // 3-Point Studio Lighting + Dynamic Cherenkov PointLight inside Core
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0b101b, 0.48);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.1);
+    keyLight.position.set(9.0, 15.0, 10.0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 38;
+    keyLight.shadow.camera.left = -8;
+    keyLight.shadow.camera.right = 8;
+    keyLight.shadow.camera.top = 9;
+    keyLight.shadow.camera.bottom = -6;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
+    rimLight.position.set(-9.0, 8.0, -9.0);
+    scene.add(rimLight);
+
+    const cherenkovLight = new THREE.PointLight(0x0ea5e9, 4.5, 9.0, 1.4);
+    cherenkovLight.position.set(0, CORE_Y0 + CORE_H * 0.5, 0.25);
+    scene.add(cherenkovLight);
+
+    // Procedural Textures (Containment Deck Grid + Brushed Pressure Vessel Steel)
+    const deckTex = makeCanvasTexture(512, 512, (ctx, cw, ch) => {
+      ctx.fillStyle = '#0c111a';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= cw; i += 32) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i <= cw; i += 128) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(cw, i); ctx.stroke();
+      }
+      // Hazard ring accent dots
+      ctx.fillStyle = 'rgba(3, 6, 12, 0.65)';
+      for (let y = 32; y < ch; y += 64) {
+        for (let x = 32; x < cw; x += 64) {
+          ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }, 10, 10);
+
+    const steelTex = makeCanvasTexture(256, 256, (ctx, cw, ch) => {
+      const g = ctx.createLinearGradient(0, 0, cw, 0);
+      g.addColorStop(0, '#3b4658');
+      g.addColorStop(0.5, '#5b677a');
+      g.addColorStop(1, '#313b4b');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, cw, ch);
+      for (let y = 0; y < ch; y += 3) {
+        ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+        ctx.fillRect(0, y, cw, 1.5);
+      }
+    }, 4, 2);
+
+    const deck = new THREE.Mesh(
+      new THREE.PlaneGeometry(48, 48),
+      new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.72, metalness: 0.18 })
+    );
+    deck.rotation.x = -Math.PI / 2;
+    deck.position.y = 0;
+    deck.receiveShadow = true;
+    scene.add(deck);
+
+    // Shared PBR Materials
+    const rpvOuterMat = new THREE.MeshStandardMaterial({ map: steelTex, roughness: 0.36, metalness: 0.82, side: THREE.DoubleSide });
+    const rpvInnerMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.88, side: THREE.DoubleSide });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e2636, roughness: 0.44, metalness: 0.78 });
+    const zircMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.86 });
+    const b4cRodMat = new THREE.MeshStandardMaterial({ color: 0x272c38, roughness: 0.38, metalness: 0.72 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a640, roughness: 0.26, metalness: 0.88 });
+
+    // 1. Reactor Concrete & Steel Pedestal Skirt (Exact Contact on Y = 0)
+    const baseGroup = new THREE.Group();
+    const pedH = 0.34;
+    const pedRing = new THREE.Mesh(new THREE.CylinderGeometry(RPV_RAD + 0.55, RPV_RAD + 0.72, pedH, 48), darkSteelMat);
+    pedRing.position.set(0, pedH / 2, 0);
+    pedRing.castShadow = true;
+    pedRing.receiveShadow = true;
+    baseGroup.add(pedRing);
+
+    // Four Heavy Reactor Vessel Support Legs connecting pedestal (Y = pedH) to vessel skirt
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const legH = 1.15;
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.36, legH, 0.56), darkSteelMat);
+      leg.position.set(Math.cos(ang) * (RPV_RAD + 0.12), pedH + legH / 2, Math.sin(ang) * (RPV_RAD + 0.12));
+      leg.rotation.y = -ang;
+      leg.castShadow = true;
+      baseGroup.add(leg);
+    }
+    scene.add(baseGroup);
+
+    // 2. Cutaway Reactor Pressure Vessel (RPV) — Open 130° Front Window Facing +Z/+X
+    const vesselGroup = new THREE.Group();
+    // Cutaway spans thetaStart = 1.15 rad to thetaLength = 4.02 rad (leaves front face wide open!)
+    const arcStart = 1.20;
+    const arcLen = Math.PI * 2 - 2.25;
+    const rpvBodyH = 4.65;
+    const rpvBotY = 1.05;
+
+    // Thick outer steel shell + inner stainless cladding liner
+    const outerShell = new THREE.Mesh(
+      new THREE.CylinderGeometry(RPV_RAD + 0.24, RPV_RAD + 0.24, rpvBodyH, 48, 1, true, arcStart, arcLen),
+      rpvOuterMat
+    );
+    outerShell.position.y = rpvBotY + rpvBodyH / 2;
+    outerShell.castShadow = true;
+    outerShell.receiveShadow = true;
+    vesselGroup.add(outerShell);
+
+    const innerShell = new THREE.Mesh(
+      new THREE.CylinderGeometry(RPV_RAD, RPV_RAD, rpvBodyH, 48, 1, true, arcStart, arcLen),
+      rpvInnerMat
+    );
+    innerShell.position.y = rpvBotY + rpvBodyH / 2;
+    vesselGroup.add(innerShell);
+
+    // Cutaway vertical wall cross-section caps (machined bright steel faces showing thick steel wall)
+    [arcStart, arcStart + arcLen].forEach((ang) => {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.24, rpvBodyH, 0.04), zircMat);
+      const rMid = RPV_RAD + 0.12;
+      cap.position.set(Math.sin(ang) * rMid, rpvBotY + rpvBodyH / 2, Math.cos(ang) * rMid);
+      cap.rotation.y = ang + Math.PI / 2;
+      vesselGroup.add(cap);
+    });
+
+    // Lower Hemispherical Plenum Head (Cutaway Bowl seated at Y = rpvBotY)
+    const lowerHead = new THREE.Mesh(
+      new THREE.SphereGeometry(RPV_RAD + 0.24, 48, 24, arcStart, arcLen, Math.PI * 0.5, Math.PI * 0.5),
+      rpvOuterMat
+    );
+    lowerHead.position.y = rpvBotY + 0.25;
+    lowerHead.scale.set(1, 0.48, 1);
+    vesselGroup.add(lowerHead);
+
+    // Heavy Upper Flange Ring & Closure Stud Bolts
+    const flangeY = rpvBotY + rpvBodyH;
+    const flangeRing = new THREE.Mesh(
+      new THREE.TorusGeometry(RPV_RAD + 0.22, 0.20, 16, 56, arcLen),
+      darkSteelMat
+    );
+    flangeRing.rotation.x = Math.PI / 2;
+    flangeRing.rotation.z = -(arcStart - Math.PI / 2);
+    flangeRing.position.y = flangeY;
+    flangeRing.castShadow = true;
+    vesselGroup.add(flangeRing);
+
+    const boltGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.34, 6);
+    for (let i = 0; i < 11; i++) {
+      const ang = arcStart + 0.15 + (i / 10) * (arcLen - 0.30);
+      const bolt = new THREE.Mesh(boltGeo, zircMat);
+      bolt.position.set(Math.sin(ang) * (RPV_RAD + 0.22), flangeY + 0.18, Math.cos(ang) * (RPV_RAD + 0.22));
+      vesselGroup.add(bolt);
+    }
+
+    // Primary Cold-Leg Inlet Nozzle (Left, Blue Collar) & Hot-Leg Outlet Nozzle (Right, Orange Collar)
+    const nozzleGeo = new THREE.CylinderGeometry(0.34, 0.38, 1.35, 24);
+    const coldNozzle = new THREE.Mesh(nozzleGeo, rpvOuterMat);
+    coldNozzle.rotation.z = Math.PI / 2;
+    coldNozzle.position.set(-(RPV_RAD + 0.65), CORE_TOP_Y + 0.25, -0.35);
+    vesselGroup.add(coldNozzle);
+
+    const coldRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.38, 0.055, 12, 28),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 })
+    );
+    coldRing.rotation.y = Math.PI / 2;
+    coldRing.position.set(-(RPV_RAD + 1.28), CORE_TOP_Y + 0.25, -0.35);
+    vesselGroup.add(coldRing);
+
+    const hotNozzle = new THREE.Mesh(nozzleGeo, rpvOuterMat);
+    hotNozzle.rotation.z = Math.PI / 2;
+    hotNozzle.position.set(RPV_RAD + 0.65, CORE_TOP_Y + 0.25, -0.35);
+    vesselGroup.add(hotNozzle);
+
+    const hotRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.38, 0.055, 12, 28),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.75 })
+    );
+    hotRing.rotation.y = Math.PI / 2;
+    hotRing.position.set(RPV_RAD + 1.28, CORE_TOP_Y + 0.25, -0.35);
+    vesselGroup.add(hotRing);
+
+    scene.add(vesselGroup);
+
+    // 3. Lower & Upper Core Support Plates + Core Barrel Shroud
+    const coreRad = 1.72;
+    const lowerPlate = new THREE.Mesh(new THREE.CylinderGeometry(coreRad + 0.16, coreRad + 0.16, 0.18, 40), darkSteelMat);
+    lowerPlate.position.y = CORE_Y0 - 0.09;
+    lowerPlate.castShadow = true;
+    lowerPlate.receiveShadow = true;
+    scene.add(lowerPlate);
+
+    const upperPlate = new THREE.Mesh(
+      new THREE.TorusGeometry(coreRad + 0.10, 0.10, 14, 48),
+      darkSteelMat
+    );
+    upperPlate.rotation.x = Math.PI / 2;
+    upperPlate.position.y = CORE_TOP_Y + 0.05;
+    scene.add(upperPlate);
+
+    // 4 Horizontal Inconel Spacer Grid Rings around the fuel core
+    [0.2, 0.45, 0.7, 0.92].forEach((f) => {
+      const gridRing = new THREE.Mesh(new THREE.TorusGeometry(coreRad - 0.04, 0.032, 10, 44), zircMat);
+      gridRing.rotation.x = Math.PI / 2;
+      gridRing.position.y = CORE_Y0 + f * CORE_H;
+      scene.add(gridRing);
+    });
+
+    // 4. 3D Nuclear Fuel Rod Matrix (84 Zircaloy-Clad UO2 Fuel Rods)
+    const fuelMat = new THREE.MeshStandardMaterial({
+      color: 0xd4d4d8,
+      emissive: 0xff4500,
+      emissiveIntensity: 0.12,
+      roughness: 0.28,
+      metalness: 0.78
+    });
+    const rodGeo = new THREE.CylinderGeometry(0.052, 0.052, CORE_H, 12);
+    const fuelPositions = [];
+    const spacing = 0.29;
+    for (let ix = -5; ix <= 5; ix++) {
+      for (let iz = -5; iz <= 5; iz++) {
+        const rx = ix * spacing;
+        const rz = iz * spacing;
+        const rDist = Math.hypot(rx, rz);
+        if (rDist <= coreRad - 0.18) {
+          // Leave clean slots for the 9 control rod guide channels at (-3,0,+3) x (-3,0,+3)
+          const isCtrlSlot = (ix % 3 === 0) && (iz % 3 === 0);
+          if (!isCtrlSlot) {
+            fuelPositions.push([rx, rz]);
+          }
+        }
+      }
+    }
+    const fuelInst = new THREE.InstancedMesh(rodGeo, fuelMat, fuelPositions.length);
+    const dummy = new THREE.Object3D();
+    fuelPositions.forEach(([fx, fz], idx) => {
+      dummy.position.set(fx, CORE_Y0 + CORE_H / 2, fz);
+      dummy.updateMatrix();
+      fuelInst.setMatrixAt(idx, dummy.matrix);
+    });
+    fuelInst.castShadow = true;
+    fuelInst.receiveShadow = true;
+    scene.add(fuelInst);
+
+    // 5. 9 Articulated Boron-Carbide (B4C) Control Rod Clusters + Drive Spider Assembly
+    const controlRodCluster = new THREE.Group();
+    const ctrlCoords = [];
+    for (let ix = -3; ix <= 3; ix += 3) {
+      for (let iz = -3; iz <= 3; iz += 3) {
+        const rx = ix * spacing;
+        const rz = iz * spacing;
+        if (Math.hypot(rx, rz) <= coreRad - 0.15) {
+          ctrlCoords.push([rx, rz]);
+        }
+      }
+    }
+    const ctrlRodGeo = new THREE.CylinderGeometry(0.068, 0.068, CORE_H - 0.08, 16);
+    const driveShaftGeo = new THREE.CylinderGeometry(0.036, 0.036, 2.2, 12);
+    ctrlCoords.forEach(([cx, cz]) => {
+      const absorber = new THREE.Mesh(ctrlRodGeo, b4cRodMat);
+      absorber.position.set(cx, CORE_H * 0.5, cz);
+      absorber.castShadow = true;
+      controlRodCluster.add(absorber);
+
+      // Brass absorber tip cap
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.12, 16), brassMat);
+      tip.rotation.x = Math.PI;
+      tip.position.set(cx, 0.02, cz);
+      controlRodCluster.add(tip);
+
+      // Drive shaft rising upward
+      const shaft = new THREE.Mesh(driveShaftGeo, zircMat);
+      shaft.position.set(cx, CORE_H + 1.05, cz);
+      controlRodCluster.add(shaft);
+    });
+
+    // Overhead Control Rod Drive Mechanism (CRDM) Spider Plate coupling all shafts
+    const spiderPlate = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.12, 32), darkSteelMat);
+    spiderPlate.position.set(0, CORE_H + 2.1, 0);
+    spiderPlate.castShadow = true;
+    controlRodCluster.add(spiderPlate);
+
+    const crdmCap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.55, 24), brassMat);
+    crdmCap.position.set(0, CORE_H + 2.4, 0);
+    controlRodCluster.add(crdmCap);
+
+    scene.add(controlRodCluster);
+
+    // 6. Pressurized Water Moderator Volume + Iconic Blue Cherenkov Radiation Core Glow
+    const cherenkovMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.75,
+      roughness: 0.08,
+      metalness: 0.0,
+      transmission: 0.78,
+      thickness: 1.8,
+      ior: 1.33,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false
+    });
+    const waterCyl = new THREE.Mesh(new THREE.CylinderGeometry(RPV_RAD - 0.06, RPV_RAD - 0.06, rpvBodyH - 0.35, 44), cherenkovMat);
+    waterCyl.position.y = rpvBotY + (rpvBodyH - 0.35) / 2 + 0.1;
+    scene.add(waterCyl);
+
+    const cherenkovCoreMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    const cherenkovCore = new THREE.Mesh(new THREE.CylinderGeometry(coreRad + 0.08, coreRad + 0.08, CORE_H + 0.1, 36), cherenkovCoreMat);
+    cherenkovCore.position.y = CORE_Y0 + CORE_H / 2;
+    scene.add(cherenkovCore);
+
+    // 7. Live 3D Particle Systems: Fast Neutrons, Thermal Neutrons, Fission Flashes, Coolant/Steam Bubbles
+    function makeParticlePool(count, colorHex, size, opacity) {
+      const arr = new Float32Array(count * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      const mat = new THREE.PointsMaterial({
+        color: colorHex, size, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending
+      });
+      const pts = new THREE.Points(geo, mat);
+      scene.add(pts);
+      return { pts, mat };
+    }
+
+    const nFast = 160;
+    const fastObj = makeParticlePool(nFast, 0xfbbf24, 0.13, 0.95);
+    const fastData = [];
+    for (let i = 0; i < nFast; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const r = Math.random() * (coreRad - 0.2);
+      const elev = (Math.random() - 0.5) * 1.4;
+      const dir = new THREE.Vector3(Math.cos(ang), elev, Math.sin(ang)).normalize();
+      fastData.push({
+        x: Math.cos(ang) * r, y: CORE_Y0 + Math.random() * CORE_H, z: Math.sin(ang) * r,
+        vx: dir.x, vy: dir.y, vz: dir.z, life: Math.random()
+      });
+    }
+
+    const nThermal = 150;
+    const thermalObj = makeParticlePool(nThermal, 0x22d3ee, 0.11, 0.85);
+    const thermalData = [];
+    for (let i = 0; i < nThermal; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const r = Math.random() * (coreRad - 0.15);
+      thermalData.push({
+        x: Math.cos(ang) * r, y: CORE_Y0 + Math.random() * CORE_H, z: Math.sin(ang) * r,
+        vx: (Math.random() - 0.5), vy: (Math.random() - 0.5), vz: (Math.random() - 0.5)
+      });
+    }
+
+    const nSparks = 75;
+    const sparkObj = makeParticlePool(nSparks, 0xffffff, 0.22, 0.9);
+    const sparkData = [];
+    for (let i = 0; i < nSparks; i++) {
+      const fp = fuelPositions[i % fuelPositions.length];
+      sparkData.push({ x: fp[0], y: CORE_Y0 + Math.random() * CORE_H, z: fp[1], phase: Math.random() });
+    }
+
+    const nCoolant = 200;
+    const coolObj = makeParticlePool(nCoolant, 0x7dd3fc, 0.11, 0.72);
+    const coolantData = [];
+    for (let i = 0; i < nCoolant; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const r = 0.25 + Math.random() * (RPV_RAD - 0.38);
+      coolantData.push({ x: Math.cos(ang) * r, y: CORE_Y0 + Math.random() * (CORE_H + 0.6), z: Math.sin(ang) * r, spd: 0.7 + Math.random() * 0.6 });
+    }
+
+    // 8. Floating 3D Telemetry Sprites
+    const powerSprite = makeLabelSprite('P = 3000 MWth · k = 1.000', { width: 390, height: 62, scaleX: 1.9, accent: '#38bdf8' });
+    powerSprite.position.set(0, CORE_TOP_Y + 3.2, 0);
+    scene.add(powerSprite);
+
+    const rodSprite = makeLabelSprite('Control Rods: 45.0%', { width: 320, height: 58, scaleX: 1.5, accent: '#94a3b8' });
+    rodSprite.position.set(-2.9, CORE_TOP_Y + 1.5, 0);
+    scene.add(rodSprite);
+
+    const outletSprite = makeLabelSprite('Hot Leg: 326 °C', { width: 300, height: 58, scaleX: 1.45, accent: '#f97316' });
+    outletSprite.position.set(RPV_RAD + 1.35, CORE_TOP_Y + 0.95, -0.35);
+    scene.add(outletSprite);
+
+    scene3D.renderer = renderer;
+    scene3D.scene = scene;
+    scene3D.camera = camera;
+    scene3D.controls = controls;
+    scene3D.vesselGroup = vesselGroup;
+    scene3D.fuelMat = fuelMat;
+    scene3D.cherenkovMat = cherenkovMat;
+    scene3D.cherenkovCoreMat = cherenkovCoreMat;
+    scene3D.cherenkovLight = cherenkovLight;
+    scene3D.controlRodCluster = controlRodCluster;
+    scene3D.fastNeutrons = fastObj.pts;
+    scene3D.fastData = fastData;
+    scene3D.thermalNeutrons = thermalObj.pts;
+    scene3D.thermalData = thermalData;
+    scene3D.fissionSparks = sparkObj.pts;
+    scene3D.sparkData = sparkData;
+    scene3D.coolantParticles = coolObj.pts;
+    scene3D.coolantMat = coolObj.mat;
+    scene3D.coolantData = coolantData;
+    scene3D.powerSprite = powerSprite;
+    scene3D.rodSprite = rodSprite;
+    scene3D.outletSprite = outletSprite;
+    scene3D.initialized = true;
+  }
+
+  function sync3D(state, drv, p, visualDt) {
+    if (!scene3D.initialized) return;
+
+    scene3D.vesselGroup.visible = p.showVesselWall;
+
+    // 1. Control Rod Vertical Position: rodZ = 1.0 => bottom sits cleanly at CORE_Y0 + 0.06; rodZ = 0.0 => withdrawn to CORE_TOP_Y
+    const rodBaseY = CORE_Y0 + 0.06 + (1.0 - state.rodZ) * (CORE_H - 0.14);
+    scene3D.controlRodCluster.position.y = rodBaseY;
+
+    // 2. Fuel Rod Incandescent Thermal Glow based on Fuel Temperature Tf
+    const heatNorm = clamp((state.Tf - 450.0) / 1450.0, 0.0, 1.0);
+    scene3D.fuelMat.emissiveIntensity = 0.05 + heatNorm * 2.2;
+    scene3D.fuelMat.emissive.setRGB(1.0, 0.18 + heatNorm * 0.45, heatNorm * 0.1);
+
+    // 3. Cherenkov Radiation Blue Glow scaled smoothly with fission power P(t)
+    const fluxNorm = clamp(Math.log10(1.0 + state.P) / Math.log10(4200.0), 0.0, 1.25);
+    const showCh = p.showCherenkov;
+    scene3D.cherenkovMat.visible = true;
+    scene3D.cherenkovMat.emissiveIntensity = showCh ? (0.12 + fluxNorm * 1.15) : 0.04;
+    scene3D.cherenkovCoreMat.opacity = showCh ? clamp(fluxNorm * 0.28, 0.0, 0.36) : 0.0;
+    scene3D.cherenkovLight.intensity = showCh ? (0.4 + fluxNorm * 6.5) : 0.2;
+
+    // 4. Animate Live Fast Neutrons, Thermal Neutrons & Fission Sparks
+    const activeFrac = clamp(state.P / 3000.0, 0.04, 1.35);
+    const dtVis = isRunning ? Math.min(visualDt, 0.04) * playbackSpeed : 0.0;
+
+    scene3D.fastNeutrons.visible = p.showNeutrons;
+    scene3D.thermalNeutrons.visible = p.showNeutrons;
+    scene3D.fissionSparks.visible = p.showNeutrons;
+
+    if (p.showNeutrons) {
+      const fAttr = scene3D.fastNeutrons.geometry.attributes.position;
+      const nShowFast = Math.min(scene3D.fastData.length, Math.max(6, Math.round(scene3D.fastData.length * Math.min(1, activeFrac))));
+      for (let i = 0; i < scene3D.fastData.length; i++) {
+        if (i >= nShowFast) { fAttr.setXYZ(i, 0, -25, 0); continue; }
+        const d = scene3D.fastData[i];
+        d.x += d.vx * dtVis * 5.2;
+        d.y += d.vy * dtVis * 5.2;
+        d.z += d.vz * dtVis * 5.2;
+        d.life += dtVis * 1.8;
+        if (d.life > 1.0 || Math.hypot(d.x, d.z) > 1.8 || d.y < CORE_Y0 || d.y > CORE_TOP_Y) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = Math.random() * 1.45;
+          d.x = Math.cos(ang) * r;
+          d.z = Math.sin(ang) * r;
+          d.y = CORE_Y0 + Math.random() * CORE_H;
+          const da = Math.random() * Math.PI * 2;
+          const el = (Math.random() - 0.5) * 1.2;
+          const l = Math.hypot(Math.cos(da), el, Math.sin(da));
+          d.vx = Math.cos(da) / l; d.vy = el / l; d.vz = Math.sin(da) / l;
+          d.life = 0.0;
+        }
+        fAttr.setXYZ(i, d.x, d.y, d.z);
+      }
+      fAttr.needsUpdate = true;
+
+      const tAttr = scene3D.thermalNeutrons.geometry.attributes.position;
+      const nShowTh = Math.min(scene3D.thermalData.length, Math.max(6, Math.round(scene3D.thermalData.length * Math.min(1, activeFrac))));
+      for (let i = 0; i < scene3D.thermalData.length; i++) {
+        if (i >= nShowTh) { tAttr.setXYZ(i, 0, -25, 0); continue; }
+        const d = scene3D.thermalData[i];
+        if (dtVis > 0 && Math.random() < 0.08) {
+          d.vx = (Math.random() - 0.5) * 2.2;
+          d.vy = (Math.random() - 0.5) * 2.2;
+          d.vz = (Math.random() - 0.5) * 2.2;
+        }
+        d.x += d.vx * dtVis * 1.4;
+        d.y += d.vy * dtVis * 1.4;
+        d.z += d.vz * dtVis * 1.4;
+        if (Math.hypot(d.x, d.z) > 1.85) { d.x *= 0.85; d.z *= 0.85; d.vx = -d.vx; d.vz = -d.vz; }
+        if (d.y < CORE_Y0) { d.y = CORE_Y0 + 0.05; d.vy = Math.abs(d.vy); }
+        if (d.y > CORE_TOP_Y) { d.y = CORE_TOP_Y - 0.05; d.vy = -Math.abs(d.vy); }
+        tAttr.setXYZ(i, d.x, d.y, d.z);
+      }
+      tAttr.needsUpdate = true;
+
+      const sAttr = scene3D.fissionSparks.geometry.attributes.position;
+      const nShowSp = Math.min(scene3D.sparkData.length, Math.round(scene3D.sparkData.length * Math.min(1, activeFrac)));
+      for (let i = 0; i < scene3D.sparkData.length; i++) {
+        const d = scene3D.sparkData[i];
+        d.phase += dtVis * (2.5 + activeFrac * 3.0);
+        if (i >= nShowSp || (d.phase % 1.0) > 0.35) {
+          sAttr.setXYZ(i, 0, -25, 0);
+        } else {
+          if (d.phase > 1.0) {
+            d.phase = 0.0;
+            d.y = CORE_Y0 + 0.15 + Math.random() * (CORE_H - 0.3);
+          }
+          sAttr.setXYZ(i, d.x, d.y, d.z);
+        }
+      }
+      sAttr.needsUpdate = true;
+    }
+
+    // 5. Animate Primary Coolant Upflow & Boiling Steam Void Bubbles
+    scene3D.coolantParticles.visible = p.showCoolantFlow;
+    if (p.showCoolantFlow) {
+      const cAttr = scene3D.coolantParticles.geometry.attributes.position;
+      const flowSpeed = 0.35 + (p.flowPct / 100.0) * 2.2 + drv.voidFrac * 1.6;
+      const isBoiling = drv.voidFrac > 0.03;
+      scene3D.coolantMat.color.setHex(isBoiling ? 0xe0f2fe : 0x38bdf8);
+      scene3D.coolantMat.size = isBoiling ? (0.14 + drv.voidFrac * 0.14) : 0.10;
+      for (let i = 0; i < scene3D.coolantData.length; i++) {
+        const d = scene3D.coolantData[i];
+        d.y += d.spd * flowSpeed * dtVis;
+        if (d.y > CORE_TOP_Y + 0.75) {
+          d.y = CORE_Y0 - 0.05;
+        }
+        cAttr.setXYZ(i, d.x, d.y, d.z);
+      }
+      cAttr.needsUpdate = true;
+    }
+
+    // 6. Floating 3D Telemetry Sprites (throttled ~14 Hz)
+    const now = performance.now();
+    if (now - scene3D.lastSpriteUpdate > 70) {
+      scene3D.lastSpriteUpdate = now;
+      const pCol = state.scramActive ? '#f43f5e' : (drv.rhoPcm > 25 ? '#f59e0b' : '#38bdf8');
+      scene3D.powerSprite.userData.redraw('P = ' + fmt(state.P, 0) + ' MW · k=' + fmt(drv.keff, 4), pCol);
+      scene3D.rodSprite.userData.redraw('Rods: ' + fmt(drv.rodPct, 1) + '%', state.scramActive ? '#f43f5e' : '#94a3b8');
+      scene3D.outletSprite.userData.redraw('Outlet: ' + fmt(drv.Tout, 0) + ' °C', drv.voidFrac > 0.05 ? '#f43f5e' : '#f97316');
+    }
+
+    // Smooth Auto-Orbit / Follow
+    if (autoOrbit || currentCamPreset === 'follow') {
+      const angle = state.t * 0.25;
+      const radius = currentCamPreset === 'follow' ? 4.8 : 8.2;
+      const desired = new THREE.Vector3(Math.cos(angle) * radius, currentCamPreset === 'follow' ? (rodBaseY + 1.4) : 4.9, Math.sin(angle) * radius);
+      scene3D.camera.position.lerp(desired, 0.03);
+      scene3D.controls.target.lerp(new THREE.Vector3(0, CORE_Y0 + CORE_H * 0.5, 0), 0.05);
+    }
+
+    scene3D.controls.update();
+    scene3D.renderer.render(scene3D.scene, scene3D.camera);
+  }
+
+  function setCameraPreset(preset) {
+    currentCamPreset = preset;
+    if (!scene3D.initialized) return;
+    const center = new THREE.Vector3(0, CORE_Y0 + CORE_H * 0.5, 0);
+    if (preset === 'default') {
+      scene3D.camera.position.set(5.4, 5.1, 7.6);
+      scene3D.controls.target.copy(center);
+    } else if (preset === 'core') {
+      scene3D.camera.position.set(2.3, CORE_Y0 + CORE_H * 0.52, 3.6);
+      scene3D.controls.target.copy(center);
+    } else if (preset === 'side') {
+      scene3D.camera.position.set(0.05, CORE_Y0 + CORE_H * 0.55, 9.6);
+      scene3D.controls.target.copy(center);
+    } else if (preset === 'top') {
+      scene3D.camera.position.set(0.05, 11.4, 1.4);
+      scene3D.controls.target.copy(center);
+    } else if (preset === 'follow') {
+      scene3D.camera.position.set(3.8, CORE_Y0 + CORE_H * 0.7, 3.8);
+      scene3D.controls.target.copy(center);
+    }
+    scene3D.controls.update();
+    updateCamPillUI();
+  }
+
+  function resize3D() {
+    if (!scene3D.initialized || !scene3D.container) return;
+    const w = scene3D.container.clientWidth;
+    const h = scene3D.container.clientHeight;
+    if (w < 10 || h < 10) return;
+    scene3D.camera.aspect = w / h;
+    scene3D.camera.updateProjectionMatrix();
+    scene3D.renderer.setSize(w, h);
+  }
+
+  // =========================================================================
+  // 5. CHART.JS 4.6.3 4-GRAPH LINEAR-AXIS MODULE
+  // =========================================================================
+  const charts = { power: null, rho: null, temp: null, worth: null };
+
+  function makeChartOptions(xLabel, yLabel) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      parsing: false,
+      plugins: {
+        legend: {
+          display: true,
+          labels: {
+            color: '#a1a1aa',
+            boxWidth: 9,
+            boxHeight: 9,
+            padding: 14,
+            usePointStyle: true,
+            font: { family: 'Inter, sans-serif', size: 11 }
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(9, 11, 17, 0.94)',
+          borderColor: 'rgba(255, 255, 255, 0.12)',
+          borderWidth: 1,
+          padding: 10,
+          titleColor: '#f4f4f5',
+          bodyColor: '#cbd5e1',
+          titleFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          bodyFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          callbacks: {
+            label: (ctx) => ctx.dataset.label + ': (' + fmt(ctx.parsed.x, 2) + ', ' + fmt(ctx.parsed.y, 2) + ')'
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          title: { display: true, text: xLabel, color: '#71717a', padding: { top: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 6, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        },
+        y: {
+          type: 'linear',
+          title: { display: true, text: yLabel, color: '#71717a', padding: { bottom: 8 }, font: { family: 'Inter, sans-serif', size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.045)' },
+          ticks: { color: '#71717a', maxTicksLimit: 5, font: { family: 'JetBrains Mono, monospace', size: 10 } }
+        }
+      }
+    };
+  }
+
+  function initCharts() {
+    charts.power = new Chart(document.getElementById('chart-power'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Fission Power P (MWth)', data: [], showLine: true, pointRadius: 0, borderColor: '#38bdf8', backgroundColor: '#38bdf8', borderWidth: 2 },
+          { label: 'Decay Heat (MWth)', data: [], showLine: true, pointRadius: 0, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 1.6, borderDash: [5, 4] }
+        ]
+      },
+      options: makeChartOptions('Time t (s)', 'Power (MWth)')
+    });
+
+    charts.rho = new Chart(document.getElementById('chart-rho'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Net Reactivity ρ (pcm)', data: [], showLine: true, pointRadius: 0, borderColor: '#a855f7', backgroundColor: '#a855f7', borderWidth: 2 },
+          { label: 'Prompt Critical +650 pcm', data: [], showLine: true, pointRadius: 0, borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 1.4, borderDash: [4, 4] }
+        ]
+      },
+      options: makeChartOptions('Time t (s)', 'Reactivity (pcm)')
+    });
+
+    charts.temp = new Chart(document.getElementById('chart-temp'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Fuel Temp T_f (°C)', data: [], showLine: true, pointRadius: 0, borderColor: '#f97316', backgroundColor: '#f97316', borderWidth: 2 },
+          { label: 'Coolant Outlet T_out (°C)', data: [], showLine: true, pointRadius: 0, borderColor: '#22d3ee', backgroundColor: '#22d3ee', borderWidth: 1.8 }
+        ]
+      },
+      options: makeChartOptions('Time t (s)', 'Temperature (°C)')
+    });
+
+    charts.worth = new Chart(document.getElementById('chart-worth'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Rod Bank Worth W(z) (pcm)', data: [], showLine: true, pointRadius: 0, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2 },
+          { label: 'Active Rod Position', data: [], showLine: false, pointRadius: 5.5, borderColor: '#ffffff', backgroundColor: '#f59e0b', borderWidth: 1.5 }
+        ]
+      },
+      options: makeChartOptions('Control Rod Insertion (%)', 'Absorbed Worth (pcm)')
+    });
+  }
+
+  function pushHistoryPoint(st, drv) {
+    HISTORY.push({
+      t: st.t,
+      P: st.P,
+      Pdecay: st.Pdecay,
+      rhoPcm: drv.rhoPcm,
+      keff: drv.keff,
+      Tf: st.Tf,
+      Tout: drv.Tout,
+      rodPct: drv.rodPct,
+      voidPct: drv.voidPct
+    });
+    if (HISTORY.length > MAX_HISTORY) HISTORY.shift();
+  }
+
+  function updateCharts(drv) {
+    if (!charts.power) return;
+
+    const pD = [], pdD = [], rD = [], tfD = [], toD = [];
+    let tMin = 0, tMax = 1;
+    for (let i = 0; i < HISTORY.length; i++) {
+      const h = HISTORY[i];
+      if (i === 0) tMin = h.t;
+      tMax = Math.max(tMin + 1, h.t);
+      pD.push({ x: h.t, y: h.P });
+      pdD.push({ x: h.t, y: h.Pdecay });
+      rD.push({ x: h.t, y: h.rhoPcm });
+      tfD.push({ x: h.t, y: h.Tf });
+      toD.push({ x: h.t, y: h.Tout });
+    }
+
+    charts.power.data.datasets[0].data = pD;
+    charts.power.data.datasets[1].data = pdD;
+    charts.power.update('none');
+
+    charts.rho.data.datasets[0].data = rD;
+    charts.rho.data.datasets[1].data = [{ x: tMin, y: 650 }, { x: tMax, y: 650 }];
+    charts.rho.update('none');
+
+    charts.temp.data.datasets[0].data = tfD;
+    charts.temp.data.datasets[1].data = toD;
+    charts.temp.update('none');
+
+    // Control Rod S-Curve Worth W(z) in pcm
+    const wCurve = [];
+    for (let i = 0; i <= 40; i++) {
+      const z = i / 40;
+      wCurve.push({ x: z * 100.0, y: CORE.W_MAX * rodWorthFrac(z) * 1e5 });
+    }
+    const curW = CORE.W_MAX * rodWorthFrac(STATE.rodZ) * 1e5;
+    charts.worth.data.datasets[0].data = wCurve;
+    charts.worth.data.datasets[1].data = [{ x: drv.rodPct, y: curW }];
+    charts.worth.update('none');
+  }
+
+  function clearCharts() {
+    HISTORY = [];
+    updateCharts(computeDerived(STATE, PARAMS));
+  }
+
+  // =========================================================================
+  // 6. UI, TELEMETRY, SUMMARY CARDS, COMPARISON TABLE, KATEX, EXPORT
+  // =========================================================================
+  const SLIDER_GROUPS = [
+    {
+      title: 'Reactivity & Neutron Flux',
+      items: [
+        { key: 'rodTargetPct', labelHtml: 'Control Rod Depth z', min: 0, max: 100, step: 0.5, unit: '%', dec: 1 },
+        { key: 'boronPpm', labelHtml: 'Soluble Boron [B]', min: 0, max: 1800, step: 10, unit: 'ppm', dec: 0 },
+        { key: 'enrichment', labelHtml: 'U-235 Enrichment', min: 2.5, max: 5.0, step: 0.05, unit: '%', dec: 2 }
+      ]
+    },
+    {
+      title: 'Primary Coolant Loop',
+      items: [
+        { key: 'flowPct', labelHtml: 'Coolant Pump Flow', min: 10, max: 140, step: 1, unit: '%', dec: 0 },
+        { key: 'pressBar', labelHtml: 'Vessel Pressure P<sub>sys</sub>', min: 65, max: 175, step: 1, unit: 'bar', dec: 0 }
+      ]
+    }
+  ];
+
+  const ALL_SLIDER_SPECS = SLIDER_GROUPS.flatMap((g) => g.items);
+
+  const TOGGLE_GROUPS = [
+    {
+      title: 'Physics & Safety Systems',
+      items: [
+        { key: 'enableDoppler', label: 'Doppler Fuel Feedback', dotClass: 'bg-emerald-400' },
+        { key: 'positiveVoid', label: 'Positive Void Coeff. (RBMK)', dotClass: 'bg-rose-400' },
+        { key: 'autoSafetyScram', label: 'Auto-SCRAM Safety Trip', dotClass: 'bg-amber-400' }
+      ]
+    },
+    {
+      title: '3D Core Visualizers',
+      items: [
+        { key: 'showCherenkov', label: 'Cherenkov Radiation Glow', dotClass: 'bg-blue-500' },
+        { key: 'showNeutrons', label: 'Neutrons & Fission Sparks', dotClass: 'bg-amber-400' },
+        { key: 'showCoolantFlow', label: 'Coolant & Steam Bubbles', dotClass: 'bg-cyan-400' },
+        { key: 'showVesselWall', label: 'Cutaway Steel Vessel Wall', dotClass: '' }
+      ]
+    }
+  ];
+
+  const ALL_TOGGLE_SPECS = TOGGLE_GROUPS.flatMap((g) => g.items);
+
+  const sliderEls = {};
+  const toggleEls = {};
+
+  function buildSidebarControls() {
+    const presetGrid = document.getElementById('preset-grid');
+    presetGrid.innerHTML = '';
+    PRESETS.forEach((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.presetId = preset.id;
+      btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      btn.innerHTML = '<span class="text-xs font-semibold text-zinc-100 leading-snug">' + preset.name + '</span>'
+        + '<span class="mt-0.5 text-[11px] text-zinc-400 leading-snug">' + preset.shortDesc + '</span>';
+      btn.addEventListener('click', () => applyPreset(preset));
+      presetGrid.appendChild(btn);
+    });
+
+    const sliderBox = document.getElementById('slider-container');
+    sliderBox.innerHTML = '';
+    SLIDER_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-3.5' : 'flex flex-col gap-3.5';
+
+      const heading = document.createElement('div');
+      heading.className = 'text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('div');
+        row.className = 'flex flex-col gap-2';
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2 text-xs';
+        const lbl = document.createElement('label');
+        lbl.htmlFor = 'slider-' + spec.key;
+        lbl.className = 'text-zinc-200 font-medium';
+        lbl.innerHTML = spec.labelHtml;
+
+        const pill = document.createElement('span');
+        pill.id = 'val-' + spec.key;
+        pill.className = 'font-mono text-xs tabular-nums text-sky-300';
+        pill.textContent = fmt(PARAMS[spec.key], spec.dec) + ' ' + spec.unit;
+
+        top.appendChild(lbl);
+        top.appendChild(pill);
+
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.id = 'slider-' + spec.key;
+        inp.className = 'sim-slider';
+        inp.min = String(spec.min);
+        inp.max = String(spec.max);
+        inp.step = String(spec.step);
+        inp.value = String(PARAMS[spec.key]);
+        updateSliderTrack(inp);
+
+        inp.addEventListener('input', () => {
+          const val = Number(inp.value);
+          PARAMS[spec.key] = val;
+          pill.textContent = fmt(val, spec.dec) + ' ' + spec.unit;
+          updateSliderTrack(inp);
+          activePresetName = 'Custom';
+          updatePresetHighlight();
+
+          // Direct operator rod adjustment cancels SCRAM lock if withdrawing rods manually
+          if (spec.key === 'rodTargetPct') {
+            STATE.scramActive = false;
+            STATE.rodZ = val / 100.0;
+          }
+          const drv = computeDerived(STATE, PARAMS);
+          updateStatusUI(drv);
+          updateTelemetryAndCards(STATE, drv);
+          updateCharts(drv);
+          sync3D(STATE, drv, PARAMS, 0);
+        });
+
+        row.appendChild(top);
+        row.appendChild(inp);
+        wrap.appendChild(row);
+        sliderEls[spec.key] = { inp, pill, spec };
+      });
+
+      sliderBox.appendChild(wrap);
+    });
+
+    const toggleBox = document.getElementById('toggle-container');
+    toggleBox.innerHTML = '';
+    TOGGLE_GROUPS.forEach((group, gIdx) => {
+      const wrap = document.createElement('div');
+      wrap.className = gIdx > 0 ? 'border-t border-white/[0.06] pt-4 flex flex-col gap-2' : 'flex flex-col gap-2';
+
+      const heading = document.createElement('div');
+      heading.className = 'mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500';
+      heading.textContent = group.title;
+      wrap.appendChild(heading);
+
+      group.items.forEach((spec) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'flex w-full items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-zinc-950/50 px-3 py-2.5 text-left transition-colors hover:bg-zinc-800/60';
+
+        const left = document.createElement('span');
+        left.className = 'flex items-center gap-2.5 min-w-0 text-xs font-medium text-zinc-200';
+        if (spec.dotClass) {
+          const dot = document.createElement('span');
+          dot.className = 'h-2 w-2 shrink-0 rounded-full ' + spec.dotClass;
+          left.appendChild(dot);
+        }
+        const txt = document.createElement('span');
+        txt.className = 'truncate';
+        txt.textContent = spec.label;
+        left.appendChild(txt);
+
+        const track = document.createElement('span');
+        track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+        const knob = document.createElement('span');
+        knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+        track.appendChild(knob);
+
+        row.appendChild(left);
+        row.appendChild(track);
+        row.addEventListener('click', () => {
+          PARAMS[spec.key] = !PARAMS[spec.key];
+          syncToggleVisual(spec.key);
+          const drv = computeDerived(STATE, PARAMS);
+          updateTelemetryAndCards(STATE, drv);
+          sync3D(STATE, drv, PARAMS, 0);
+        });
+
+        wrap.appendChild(row);
+        toggleEls[spec.key] = { track, knob };
+        syncToggleVisual(spec.key);
+      });
+
+      toggleBox.appendChild(wrap);
+    });
+  }
+
+  function syncToggleVisual(key) {
+    const el = toggleEls[key];
+    if (!el) return;
+    const on = Boolean(PARAMS[key]);
+    if (on) {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-sky-500';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-4';
+    } else {
+      el.track.className = 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors bg-zinc-700';
+      el.knob.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform translate-x-0.5';
+    }
+  }
+
+  function syncSliderDisplay(key, overrideVal = null) {
+    const ref = sliderEls[key];
+    if (!ref) return;
+    const v = overrideVal !== null ? overrideVal : PARAMS[key];
+    ref.inp.value = String(v);
+    ref.pill.textContent = fmt(v, ref.spec.dec) + ' ' + ref.spec.unit;
+    updateSliderTrack(ref.inp);
+  }
+
+  function syncAllControlsFromParams() {
+    ALL_SLIDER_SPECS.forEach((spec) => syncSliderDisplay(spec.key));
+    ALL_TOGGLE_SPECS.forEach((spec) => syncToggleVisual(spec.key));
+    updatePresetHighlight();
+  }
+
+  function updatePresetHighlight() {
+    document.getElementById('active-preset-badge').textContent = activePresetName;
+    const btns = document.querySelectorAll('#preset-grid button');
+    btns.forEach((btn) => {
+      const match = PRESETS.find((pr) => pr.id === btn.dataset.presetId);
+      const active = match && match.name === activePresetName;
+      if (active) {
+        btn.className = 'flex flex-col items-start rounded-xl border border-sky-400/50 bg-sky-500/15 px-3 py-2.5 text-left transition-colors';
+      } else {
+        btn.className = 'flex flex-col items-start rounded-xl border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 text-left transition-colors hover:border-sky-400/35 hover:bg-zinc-800/70';
+      }
+    });
+  }
+
+  function applyPreset(preset) {
+    PARAMS = Object.assign({}, preset.params);
+    activePresetName = preset.name;
+    syncAllControlsFromParams();
+    resetSimulation(true);
+  }
+
+  function updateStatusUI(drv) {
+    const pill = document.getElementById('status-pill');
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    const playIcon = document.getElementById('play-icon');
+    const playLabel = document.getElementById('play-label');
+
+    if (STATE.scramActive) {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-rose-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-rose-400';
+      text.textContent = STATE.scramReason || 'SCRAM Active';
+    } else if (!isRunning) {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+      text.textContent = 'Paused';
+    } else if (drv && drv.rhoPcm > 60) {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+      text.textContent = 'Supercritical';
+    } else {
+      pill.className = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300';
+      dot.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+      text.textContent = drv ? drv.critLabel : 'Running';
+    }
+
+    playIcon.textContent = isRunning ? '❚❚' : '▶';
+    playLabel.textContent = isRunning ? 'Pause' : 'Start';
+  }
+
+  function updateTelemetryAndCards(st, drv) {
+    document.getElementById('tel-t').textContent = fmt(st.t, 2) + ' s';
+    document.getElementById('tel-power').textContent = fmt(st.P, 0) + ' MW';
+    document.getElementById('tel-keff').textContent = fmt(drv.keff, 4);
+    document.getElementById('tel-rho').textContent = (drv.rhoPcm >= 0 ? '+' : '') + fmt(drv.rhoPcm, 0) + ' pcm';
+    document.getElementById('tel-tf').textContent = fmt(st.Tf, 0) + ' °C';
+    document.getElementById('tel-tout').textContent = fmt(drv.Tout, 1) + ' °C';
+    document.getElementById('tel-rods').textContent = fmt(drv.rodPct, 1) + '%';
+    document.getElementById('tel-void').textContent = fmt(drv.voidPct, 1) + '%';
+
+    document.getElementById('card-state').textContent = drv.critLabel;
+    document.getElementById('card-state-sub').textContent = 'Reactivity ' + (drv.rhoDollars >= 0 ? '+' : '') + fmt(drv.rhoDollars, 2) + ' dollars (β)';
+
+    document.getElementById('card-mwe').textContent = fmt(drv.MWe, 0) + ' MWe';
+    document.getElementById('card-mwe-sub').textContent = 'Decay heat ' + fmt(st.Pdecay, 0) + ' MWth (34% η)';
+
+    document.getElementById('card-margin').textContent = fmt(Math.max(0, drv.meltMargin), 0) + ' °C';
+    document.getElementById('card-margin-sub').textContent = drv.meltMargin > 400 ? 'Below 2840 °C UO₂ melt limit' : 'WARNING: Approaching core damage!';
+
+    document.getElementById('card-tsat').textContent = fmt(drv.Tsat, 0) + ' °C';
+    document.getElementById('card-tsat-sub').textContent = drv.subcool > 0
+      ? ('Subcooled by ' + fmt(drv.subcool, 0) + ' °C at ' + fmt(PARAMS.pressBar, 0) + ' bar')
+      : ('Nucleate boiling active (' + fmt(drv.voidPct, 1) + '% void)');
+  }
+
+  function renderComparisonTable() {
+    const tbody = document.getElementById('comparison-tbody');
+    if (comparedRuns.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center font-sans text-xs text-zinc-500">No runs recorded yet. Click "Record Run" to snapshot the active core state.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    comparedRuns.forEach((run, idx) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-white/[0.03] transition-colors';
+      tr.innerHTML = '<td class="px-4 py-3 text-zinc-500">' + (idx + 1) + '</td>'
+        + '<td class="px-4 py-3 font-sans font-medium text-sky-300">' + run.label + '</td>'
+        + '<td class="px-4 py-3">' + fmt(run.rodPct, 1) + '%</td>'
+        + '<td class="px-4 py-3">' + fmt(run.flowPct, 0) + '%</td>'
+        + '<td class="px-4 py-3">' + fmt(run.boron, 0) + '</td>'
+        + '<td class="px-4 py-3 text-sky-300">' + fmt(run.P, 0) + '</td>'
+        + '<td class="px-4 py-3 text-emerald-300">' + fmt(run.keff, 4) + '</td>'
+        + '<td class="px-4 py-3 text-amber-300">' + fmt(run.maxTf, 0) + '</td>'
+        + '<td class="px-4 py-3 text-rose-300">' + fmt(run.maxVoid, 1) + '%</td>'
+        + '<td class="px-4 py-3 font-sans text-zinc-200">' + run.state + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderEquations() {
+    if (typeof window.katex === 'undefined') return;
+    const eqs = [
+      { id: 'eq-1', tex: String.raw`\frac{dP}{dt} = \frac{\rho(t) - \beta}{\Lambda}\,P + \lambda C + S, \qquad \frac{dC}{dt} = \frac{\beta}{\Lambda}\,P - \lambda C` },
+      { id: 'eq-2', tex: String.raw`\rho = \frac{k_{\mathrm{eff}} - 1}{k_{\mathrm{eff}}}, \qquad \rho_{\mathrm{pcm}} = 10^5\,\rho, \qquad \rho_{\mathrm{dollars}} = \frac{\rho}{\beta}` },
+      { id: 'eq-3', tex: String.raw`W(z) = W_{\max}\!\left(z - \frac{\sin(2\pi z)}{2\pi}\right), \qquad \rho_{\mathrm{fb}} = \alpha_F\Delta T_f + \alpha_M\Delta T_m + \alpha_V\alpha_{\mathrm{void}}` },
+      { id: 'eq-4', tex: String.raw`C_f\frac{dT_f}{dt} = P_{\mathrm{tot}} - h_{fm}(T_f - T_m), \qquad C_m\frac{dT_m}{dt} = h_{fm}(T_f - T_m) - 2\dot{m}c_p(T_m - T_{\mathrm{in}})` },
+      { id: 'eq-5', tex: String.raw`\ce{^{235}_{92}U + ^{1}_{0}n -> ^{141}_{56}Ba + ^{92}_{36}Kr + 3\,^{1}_{0}n} + 200\,\mathrm{MeV}` },
+      { id: 'eq-6', tex: String.raw`\cos\theta_C = \frac{1}{n\beta}, \qquad v_e > \frac{c}{n_{\mathrm{H_2O}}} \approx 0.75\,c` }
+    ];
+    eqs.forEach(({ id, tex }) => {
+      const el = document.getElementById(id);
+      if (el) katex.render(tex, el, { displayMode: true, throwOnError: false });
+    });
+  }
+
+  function exportPNG() {
+    if (!scene3D.initialized) return;
+    scene3D.renderer.render(scene3D.scene, scene3D.camera);
+    const dataUrl = scene3D.renderer.domElement.toDataURL('image/png');
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'nuclear_reactor_3d_core.png';
+    a.click();
+  }
+
+  function exportCSV() {
+    const rows = ['t_s,Power_MWth,DecayHeat_MWth,Reactivity_pcm,keff,FuelTemp_C,OutletTemp_C,RodInsertion_pct,Void_pct'];
+    HISTORY.forEach((h) => {
+      rows.push([
+        fmt(h.t, 3), fmt(h.P, 2), fmt(h.Pdecay, 2), fmt(h.rhoPcm, 2),
+        fmt(h.keff, 5), fmt(h.Tf, 2), fmt(h.Tout, 2), fmt(h.rodPct, 2), fmt(h.voidPct, 2)
+      ].join(','));
+    });
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'nuclear_reactor_telemetry.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ params: PARAMS, preset: activePresetName }));
+      flashFeedback('Setup saved to browser storage');
+    } catch (_) {
+      flashFeedback('Storage unavailable');
+    }
+  }
+
+  function restoreDefaults() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    applyPreset(PRESETS[0]);
+    flashFeedback('Restored default parameters');
+  }
+
+  function loadSavedSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.params) {
+        PARAMS = Object.assign({}, DEFAULT_PARAMS, parsed.params);
+        activePresetName = parsed.preset || 'Custom';
+      }
+    } catch (_) {}
+  }
+
+  function flashFeedback(msg) {
+    const el = document.getElementById('settings-feedback');
+    if (!el) return;
+    el.textContent = msg;
+    setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 2400);
+  }
+
+  function updateSpeedPillUI() {
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      const sp = Number(btn.dataset.speed);
+      if (Math.abs(sp - playbackSpeed) < 0.01) {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  function updateCamPillUI() {
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      if (btn.dataset.cam === currentCamPreset) {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 transition-colors';
+      } else {
+        btn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors';
+      }
+    });
+  }
+
+  // =========================================================================
+  // 7. BOOTSTRAP, RESIZE OBSERVER & MAIN 3D rAF LOOP
+  // =========================================================================
+  function resetSimulation(keepRunning = true) {
+    STATE = createInitialState(PARAMS);
+    HISTORY = [];
+    accumulator = 0.0;
+    historyTimer = 0.0;
+    const drv = computeDerived(STATE, PARAMS);
+    pushHistoryPoint(STATE, drv);
+    isRunning = keepRunning;
+    updateStatusUI(drv);
+    updateTelemetryAndCards(STATE, drv);
+    updateCharts(drv);
+    sync3D(STATE, drv, PARAMS, 0);
+  }
+
+  function bindEvents() {
+    document.getElementById('btn-play-pause').addEventListener('click', () => {
+      isRunning = !isRunning;
+      updateStatusUI(computeDerived(STATE, PARAMS));
+    });
+
+    document.getElementById('btn-scram').addEventListener('click', () => {
+      STATE.scramActive = true;
+      STATE.scramReason = 'Manual SCRAM';
+      PARAMS.rodTargetPct = 100.0;
+      syncSliderDisplay('rodTargetPct', 100.0);
+      updateStatusUI(computeDerived(STATE, PARAMS));
+    });
+
+    document.getElementById('btn-step').addEventListener('click', () => {
+      isRunning = false;
+      for (let i = 0; i < 20; i++) stepPhysics(STATE, PARAMS, CORE.FIXED_DT);
+      const drv = computeDerived(STATE, PARAMS);
+      pushHistoryPoint(STATE, drv);
+      updateStatusUI(drv);
+      updateTelemetryAndCards(STATE, drv);
+      updateCharts(drv);
+      sync3D(STATE, drv, PARAMS, 0.04);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => resetSimulation(false));
+    document.getElementById('btn-replay').addEventListener('click', () => resetSimulation(true));
+
+    document.querySelectorAll('#speed-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playbackSpeed = Number(btn.dataset.speed);
+        updateSpeedPillUI();
+      });
+    });
+
+    document.querySelectorAll('#cam-pills button').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+
+    document.getElementById('btn-autofollow').addEventListener('click', (e) => {
+      autoOrbit = !autoOrbit;
+      e.currentTarget.textContent = 'Auto-Orbit: ' + (autoOrbit ? 'On' : 'Off');
+      if (autoOrbit) {
+        e.currentTarget.className = 'rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 transition-colors';
+      } else {
+        e.currentTarget.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      }
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      autoOrbit = false;
+      const afBtn = document.getElementById('btn-autofollow');
+      afBtn.textContent = 'Auto-Orbit: Off';
+      afBtn.className = 'rounded-xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800';
+      setCameraPreset('default');
+    });
+
+    document.getElementById('btn-export-png').addEventListener('click', exportPNG);
+    document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      const card = document.getElementById('viewport-card');
+      if (!document.fullscreenElement) {
+        if (card.requestFullscreen) card.requestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+    });
+
+    document.getElementById('btn-save-settings').addEventListener('click', saveSettings);
+    document.getElementById('btn-restore-defaults').addEventListener('click', restoreDefaults);
+
+    document.getElementById('btn-record-run').addEventListener('click', () => {
+      const drv = computeDerived(STATE, PARAMS);
+      comparedRuns.push({
+        label: activePresetName,
+        rodPct: drv.rodPct,
+        flowPct: PARAMS.flowPct,
+        boron: PARAMS.boronPpm,
+        P: STATE.P,
+        keff: drv.keff,
+        maxTf: STATE.maxTf,
+        maxVoid: STATE.maxVoid * 100.0,
+        state: drv.critLabel
+      });
+      renderComparisonTable();
+    });
+
+    document.getElementById('btn-clear-runs').addEventListener('click', () => {
+      comparedRuns = [];
+      renderComparisonTable();
+    });
+  }
+
+  let chartFrameCounter = 0;
+
+  function mainLoop(now) {
+    requestAnimationFrame(mainLoop);
+    const rawDt = Math.max(0, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    let stepped = false;
+    if (isRunning && !STATE.halted) {
+      accumulator += Math.min(rawDt, 0.05) * playbackSpeed;
+      let subSteps = 0;
+      const maxSubSteps = 40;
+      while (accumulator >= CORE.FIXED_DT && subSteps < maxSubSteps) {
+        stepPhysics(STATE, PARAMS, CORE.FIXED_DT);
+        accumulator -= CORE.FIXED_DT;
+        historyTimer += CORE.FIXED_DT;
+        subSteps++;
+        stepped = true;
+
+        if (historyTimer >= 0.05) {
+          historyTimer = 0;
+          pushHistoryPoint(STATE, computeDerived(STATE, PARAMS));
+        }
+      }
+    }
+
+    const drv = computeDerived(STATE, PARAMS);
+    if (stepped) {
+      if (STATE.scramActive) syncSliderDisplay('rodTargetPct', drv.rodPct);
+      updateStatusUI(drv);
+      updateTelemetryAndCards(STATE, drv);
+      chartFrameCounter++;
+      if (chartFrameCounter >= 3) {
+        chartFrameCounter = 0;
+        updateCharts(drv);
+      }
+    }
+
+    sync3D(STATE, drv, PARAMS, rawDt);
+  }
+
+  function bootstrap() {
+    loadSavedSettings();
+    buildSidebarControls();
+    syncAllControlsFromParams();
+    bindEvents();
+    initCharts();
+    renderEquations();
+    renderComparisonTable();
+
+    const startWhenReady = () => {
+      if (typeof window.THREE === 'undefined') {
+        setTimeout(startWhenReady, 30);
+        return;
+      }
+      init3D();
+      resetSimulation(true);
+      resize3D();
+
+      const stage = document.querySelector('.viewport-stage');
+      if (stage && typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => resize3D());
+        ro.observe(stage);
+      }
+      window.addEventListener('resize', resize3D);
+      document.addEventListener('fullscreenchange', () => setTimeout(resize3D, 60));
+
+      lastFrameTime = performance.now();
+      requestAnimationFrame(mainLoop);
+    };
+    startWhenReady();
+  }
+
+  window.addEventListener('DOMContentLoaded', bootstrap);
+})();
+</script>
+</body>
+</html>
