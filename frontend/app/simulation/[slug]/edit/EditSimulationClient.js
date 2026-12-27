@@ -45,7 +45,7 @@ function formatTimestamp(iso) {
 export default function EditSimulationClient({ slug }) {
     const router = useRouter();
 
-    const { user, accessToken, loading: authLoading } = useAuth();
+    const { accessToken, loading: authLoading } = useAuth();
 
     const [simulation, setSimulation] = useState(null);
     const [versions, setVersions] = useState([]);
@@ -141,13 +141,7 @@ export default function EditSimulationClient({ slug }) {
         };
     }, [slug, accessToken, authLoading]);
 
-    const ownerId =
-        typeof simulation?.userId === "object"
-            ? simulation?.userId?._id
-            : simulation?.userId;
-    const isOwner = Boolean(
-        user?.id && ownerId && String(user.id) === String(ownerId)
-    );
+    const isOwner = simulation?.isOwner === true;
 
     async function handleAiEdit(event) {
         event.preventDefault();

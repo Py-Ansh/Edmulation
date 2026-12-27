@@ -436,6 +436,54 @@ FINAL RULES:
 - Return valid, parseable JSON.
 `;
 
+function repairArrayTerminators(rawText) {
+    const chars = rawText.split("");
+    const stack = [];
+    let inString = false;
+    let escaped = false;
+
+    for (let i = 0; i < chars.length; i++) {
+        const char = chars[i];
+
+        if (inString) {
+            if (escaped) {
+                escaped = false;
+            } else if (char === "\\") {
+                escaped = true;
+            } else if (char === '"') {
+                inString = false;
+            }
+            continue;
+        }
+
+        if (char === '"') {
+            inString = true;
+        } else if (char === "{" || char === "[") {
+            stack.push(char);
+        } else if (char === "}" || char === "]") {
+            const expected = char === "}" ? "{" : "[";
+            if (stack[stack.length - 1] === expected) stack.pop();
+        } else if (char === ">" && stack[stack.length - 1] === "[") {
+            let previous = i - 1;
+            let next = i + 1;
+
+            while (previous >= 0 && /\s/.test(chars[previous])) previous--;
+            while (next < chars.length && /\s/.test(chars[next])) next++;
+
+            if (
+                previous >= 0 &&
+                chars[previous] === "}" &&
+                chars[next] === "}"
+            ) {
+                chars[i] = "]";
+                stack.pop();
+            }
+        }
+    }
+
+    return chars.join("");
+}
+
 function parseAIResponse(rawText) {
     if (!rawText || typeof rawText !== "string") {
         throw new Error("Gemini returned an empty response.");
@@ -449,6 +497,7 @@ function parseAIResponse(rawText) {
         .replace(/^```(?:json)?\s*/i, "")
         .replace(/\s*```$/i, "")
         .trim();
+    cleaned = repairArrayTerminators(cleaned);
 
     try {
         const parsed = JSON.parse(cleaned);

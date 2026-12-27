@@ -714,7 +714,10 @@ router.get("/:slug", isAuthenticated, async (req, res) => {
     }
 
     res.status(200).json({
-      simulation: sanitizeSimulationResponse(simulation),
+      simulation: {
+        ...sanitizeSimulationResponse(simulation),
+        isOwner: simulation.userId?._id.toString() === req.user.id.toString(),
+      },
     });
   } catch (error) {
     console.error("Get simulation error:", error);

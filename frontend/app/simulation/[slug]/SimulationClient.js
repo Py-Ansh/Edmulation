@@ -73,7 +73,7 @@ function withResponsiveFix(html) {
 }
 
 export default function SimulationClient({ slug }) {
-    const { accessToken, loading: authLoading, user } = useAuth();
+    const { accessToken, loading: authLoading } = useAuth();
 
     const [simulation, setSimulation] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -357,11 +357,7 @@ export default function SimulationClient({ slug }) {
 
                 {!chatOpen && (
                     <div className="fixed right-0 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-2">
-                        {Boolean(
-                            user?.id &&
-                            (simulation.userId?._id || simulation.userId) &&
-                            String(user.id) === String(simulation.userId?._id || simulation.userId)
-                        ) && (
+                        {simulation.isOwner === true && (
                             <Link
                                 href={`/simulation/${slug}/edit`}
                                 className="flex flex-col items-center gap-2 rounded-l-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 hover:text-white px-2.5 py-3 border border-r-0 border-zinc-700/80 shadow-xl backdrop-blur-md transition-all group"
